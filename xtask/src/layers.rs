@@ -47,17 +47,19 @@ pub const TABLE: &[(&str, Class)] = &[
     ("fem", Class::Layer(1)),
     ("decks", Class::Layer(1)),
     ("render", Class::Layer(1)),
+    ("solver-api", Class::Layer(1)),
     // L2: solvers.
     ("solver", Class::Layer(2)),
     ("explicit", Class::Layer(2)),
     ("lbm", Class::Layer(2)),
+    ("calculix", Class::Layer(2)),
+    ("openfoam", Class::Layer(2)),
     // L3: coupling between solvers (`fsi`, later).
     // L4 and up: the document, files, commands, UI.
     ("doc", Class::Layer(4)),
     ("io", Class::Layer(5)),
     ("engine", Class::Layer(6)),
     ("gpu", Class::Layer(7)),
-    ("lbm-gpu", Class::Layer(7)),
     ("mesh-gpu", Class::Layer(7)),
     ("ui-egui", Class::Layer(7)),
     ("mcp", Class::Layer(7)),
@@ -75,9 +77,7 @@ pub const INTRA_LAYER_ORDER: &[&[&str]] = &[
     &["gpu", "ui-egui"],
     // The MCP server's headless screenshots draw with them too.
     &["gpu", "mcp"],
-    // The lattice Boltzmann GPU backend opens its device with the GPU crate's adapter policy.
-    &["gpu", "lbm-gpu"],
-    // So does the projection smoothing GPU device.
+    // The projection smoothing GPU device opens its device with the GPU crate's adapter policy.
     &["gpu", "mesh-gpu"],
 ];
 

@@ -1,0 +1,17 @@
+[package]
+name = "fieldcraft-solver-api"
+description = "Core ExternalSolver trait, toolchain discovery, subprocess orchestration, telemetry channels, and provenance manifests"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+fieldcraft-model = { workspace = true }
+thiserror = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+crossbeam-channel = { workspace = true }
+tracing = { workspace = true }

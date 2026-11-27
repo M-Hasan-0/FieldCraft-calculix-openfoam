@@ -1,0 +1,18 @@
+[package]
+name = "fieldcraft-calculix"
+description = "CalculiX (ccx) external FEA backend: quadratic mesh promotion, deterministic .inp writer, streaming .frd parser, and stress invariants"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+fieldcraft-model = { workspace = true }
+fieldcraft-mesh = { workspace = true }
+fieldcraft-solver-api = { workspace = true }
+crossbeam-channel = { workspace = true }
+rayon = { workspace = true }
+serde = { workspace = true }
+tracing = { workspace = true }

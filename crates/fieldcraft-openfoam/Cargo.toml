@@ -1,0 +1,18 @@
+[package]
+name = "fieldcraft-openfoam"
+description = "OpenFOAM external CFD backend: direct polyMesh writer, strongly-typed dictionary AST, case builder, telemetry probes, and native field reader"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+fieldcraft-model = { workspace = true }
+fieldcraft-mesh = { workspace = true }
+fieldcraft-solver-api = { workspace = true }
+crossbeam-channel = { workspace = true }
+smallvec = { workspace = true }
+serde = { workspace = true }
+tracing = { workspace = true }

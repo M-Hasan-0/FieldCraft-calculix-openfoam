@@ -32,6 +32,9 @@ fieldcraft-update = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 sysinfo = { workspace = true }
+fieldcraft-solver-api = { workspace = true }
+fieldcraft-calculix = { workspace = true }
+fieldcraft-openfoam = { workspace = true }
 
 [dev-dependencies]
 png = { workspace = true }

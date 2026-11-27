@@ -1867,7 +1867,6 @@ dependencies = [
  "embed-resource",
  "fieldcraft-engine",
  "fieldcraft-io",
- "fieldcraft-lbm-gpu",
  "fieldcraft-mesh-gpu",
  "fieldcraft-ui-egui",
  "fieldcraft-update",
@@ -1884,13 +1883,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "fieldcraft-calculix"
+version = "0.8.1"
+dependencies = [
+ "crossbeam-channel",
+ "fieldcraft-mesh",
+ "fieldcraft-model",
+ "fieldcraft-solver-api",
+ "rayon",
+ "serde",
+ "tracing",
+]
+
+[[package]]
 name = "fieldcraft-cli"
 version = "0.8.1"
 dependencies = [
  "fieldcraft-engine",
  "fieldcraft-gpu",
  "fieldcraft-io",
- "fieldcraft-lbm-gpu",
  "fieldcraft-mcp",
  "fieldcraft-mesh-gpu",
  "fieldcraft-render",
@@ -1913,6 +1924,7 @@ dependencies = [
 name = "fieldcraft-engine"
 version = "0.8.1"
 dependencies = [
+ "fieldcraft-calculix",
  "fieldcraft-decks",
  "fieldcraft-explicit",
  "fieldcraft-fem",
@@ -1921,9 +1933,11 @@ dependencies = [
  "fieldcraft-lbm",
  "fieldcraft-mesh",
  "fieldcraft-model",
+ "fieldcraft-openfoam",
  "fieldcraft-parallel",
  "fieldcraft-render",
  "fieldcraft-solver",
+ "fieldcraft-solver-api",
  "fieldcraft-update",
  "libm",
  "log",
@@ -2017,21 +2031,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fieldcraft-lbm-gpu"
-version = "0.8.1"
-dependencies = [
- "fieldcraft-gpu",
- "fieldcraft-lbm",
- "fieldcraft-mesh",
- "fieldcraft-model",
- "libm",
- "log",
- "pollster 1.0.3",
- "serde_json",
- "wgpu",
-]
-
-[[package]]
 name = "fieldcraft-mcp"
 version = "0.8.1"
 dependencies = [
@@ -2079,6 +2078,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "fieldcraft-openfoam"
+version = "0.8.1"
+dependencies = [
+ "crossbeam-channel",
+ "fieldcraft-mesh",
+ "fieldcraft-model",
+ "fieldcraft-solver-api",
+ "serde",
+ "smallvec",
+ "tracing",
+]
+
+[[package]]
 name = "fieldcraft-parallel"
 version = "0.8.1"
 dependencies = [
@@ -2107,6 +2119,18 @@ dependencies = [
  "num-complex",
  "serde",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "fieldcraft-solver-api"
+version = "0.8.1"
+dependencies = [
+ "crossbeam-channel",
+ "fieldcraft-model",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]
