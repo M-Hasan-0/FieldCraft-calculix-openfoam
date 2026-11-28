@@ -208,10 +208,17 @@ pub fn execute_job(
     }
 
     if exit_code != 0 {
-        let tail = stderr_tail
+        let mut tail = stderr_tail
             .lock()
             .map(|q| q.iter().cloned().collect::<Vec<_>>().join("\n"))
             .unwrap_or_default();
+        if tail.trim().is_empty()
+            && let Ok(stdout_txt) = std::fs::read_to_string(&job.stdout_log_path)
+        {
+            let lines: Vec<&str> = stdout_txt.lines().collect();
+            let start_idx = lines.len().saturating_sub(STDERR_TAIL_CAPACITY);
+            tail = lines[start_idx..].join("\n");
+        }
         return Err(SolverError::ExecutionFailed {
             code: exit_code,
             stderr_tail: tail,
