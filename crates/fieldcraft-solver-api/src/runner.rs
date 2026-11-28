@@ -100,6 +100,7 @@ pub fn execute_job(
     let mut cmd = Command::new(&program);
     cmd.args(&full_args)
         .current_dir(&job.working_dir)
+        .env("PWD", &job.working_dir)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     for (k, v) in &job.env {

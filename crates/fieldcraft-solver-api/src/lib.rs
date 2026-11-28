@@ -17,10 +17,13 @@ pub mod runner;
 pub mod toolchain;
 
 use std::collections::BTreeMap;
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
 use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::atomic::AtomicBool;
 
+#[cfg(not(target_arch = "wasm32"))]
 use crossbeam_channel::Sender;
 use fieldcraft_model::{Element, Model};
 use serde::{Deserialize, Serialize};

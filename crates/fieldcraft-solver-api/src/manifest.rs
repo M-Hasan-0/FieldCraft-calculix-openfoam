@@ -1,7 +1,9 @@
 //! Human-readable `case_manifest.json` provenance writer and standalone `reproduce.sh` generator.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(not(target_arch = "wasm32"))]
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
