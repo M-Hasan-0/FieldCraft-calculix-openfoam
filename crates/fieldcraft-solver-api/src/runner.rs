@@ -64,10 +64,7 @@ pub fn execute_job(
 
     let (program, full_args): (PathBuf, Vec<String>) = match job.mpi_ranks.filter(|&r| r > 1) {
         Some(ranks) => {
-            let mpi = job
-                .mpirun_binary
-                .clone()
-                .unwrap_or_else(|| PathBuf::from("mpirun"));
+            let mpi = job.mpirun_binary.clone().unwrap_or_else(|| PathBuf::from("mpirun"));
             let mut a = vec!["-np".to_string(), ranks.to_string(), job.binary.display().to_string()];
             a.extend(job.args.iter().cloned());
             (mpi, a)
@@ -98,11 +95,7 @@ pub fn execute_job(
     emit_event(telemetry_tx, &telemetry_writer, started);
 
     let mut cmd = Command::new(&program);
-    cmd.args(&full_args)
-        .current_dir(&job.working_dir)
-        .env("PWD", &job.working_dir)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    cmd.args(&full_args).current_dir(&job.working_dir).env("PWD", &job.working_dir).stdout(Stdio::piped()).stderr(Stdio::piped());
     for (k, v) in &job.env {
         cmd.env(k, v);
     }
@@ -114,9 +107,7 @@ pub fn execute_job(
         "spawning external solver subprocess"
     );
 
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| SolverError::io(program.display().to_string(), e))?;
+    let mut child = cmd.spawn().map_err(|e| SolverError::io(program.display().to_string(), e))?;
 
     let child_stdout = child.stdout.take();
     let child_stderr = child.stderr.take();
@@ -163,9 +154,7 @@ pub fn execute_job(
                     cancelled = true;
                     warn!(solver = %job.solver_name, pid = child.id(), "cancelling external solver subprocess");
                     graceful_terminate(&mut child);
-                    let status = child
-                        .wait()
-                        .map_err(|e| SolverError::io(program.display().to_string(), e))?;
+                    let status = child.wait().map_err(|e| SolverError::io(program.display().to_string(), e))?;
                     break status.code().unwrap_or(-1);
                 }
                 std::thread::sleep(Duration::from_millis(25));
@@ -182,18 +171,10 @@ pub fn execute_job(
     }
 
     let elapsed_secs = start.elapsed().as_secs_f64();
-    let completed = TelemetryEvent::Completed {
-        exit_code,
-        elapsed_secs,
-        cancelled,
-        timestamp_unix_ms: now_unix_ms(),
-    };
+    let completed = TelemetryEvent::Completed { exit_code, elapsed_secs, cancelled, timestamp_unix_ms: now_unix_ms() };
     emit_event(telemetry_tx, &telemetry_writer, completed);
 
-    let residuals = final_residuals
-        .lock()
-        .map(|g| g.clone())
-        .unwrap_or_default();
+    let residuals = final_residuals.lock().map(|g| g.clone()).unwrap_or_default();
 
     let summary = ExecutionSummary {
         exit_code,
@@ -209,10 +190,7 @@ pub fn execute_job(
     }
 
     if exit_code != 0 {
-        let mut tail = stderr_tail
-            .lock()
-            .map(|q| q.iter().cloned().collect::<Vec<_>>().join("\n"))
-            .unwrap_or_default();
+        let mut tail = stderr_tail.lock().map(|q| q.iter().cloned().collect::<Vec<_>>().join("\n")).unwrap_or_default();
         if tail.trim().is_empty()
             && let Ok(stdout_txt) = std::fs::read_to_string(&job.stdout_log_path)
         {
@@ -220,20 +198,13 @@ pub fn execute_job(
             let start_idx = lines.len().saturating_sub(STDERR_TAIL_CAPACITY);
             tail = lines[start_idx..].join("\n");
         }
-        return Err(SolverError::ExecutionFailed {
-            code: exit_code,
-            stderr_tail: tail,
-        });
+        return Err(SolverError::ExecutionFailed { code: exit_code, stderr_tail: tail });
     }
 
     Ok(summary)
 }
 
-fn emit_event(
-    tx: &Sender<TelemetryEvent>,
-    writer: &Arc<Mutex<TelemetryWriter>>,
-    event: TelemetryEvent,
-) {
+fn emit_event(tx: &Sender<TelemetryEvent>, writer: &Arc<Mutex<TelemetryWriter>>, event: TelemetryEvent) {
     if let Ok(mut guard) = writer.lock() {
         let _ = guard.write_event(&event);
     }
@@ -276,11 +247,7 @@ fn spawn_stream_reader<R: std::io::Read + Send + 'static>(
 
                     if let Some(parser) = &line_parser {
                         for ev in parser(&trimmed, stream) {
-                            if let TelemetryEvent::Residual {
-                                ref field,
-                                final_residual,
-                                ..
-                            } = ev
+                            if let TelemetryEvent::Residual { ref field, final_residual, .. } = ev
                                 && let Ok(mut map) = final_residuals.lock()
                             {
                                 map.insert(field.clone(), final_residual);
@@ -289,11 +256,7 @@ fn spawn_stream_reader<R: std::io::Read + Send + 'static>(
                         }
                     }
 
-                    let log_ev = TelemetryEvent::LogLine {
-                        stream,
-                        line: trimmed,
-                        timestamp_unix_ms: now_unix_ms(),
-                    };
+                    let log_ev = TelemetryEvent::LogLine { stream, line: trimmed, timestamp_unix_ms: now_unix_ms() };
                     emit_event(&tx, &telemetry_writer, log_ev);
                 }
                 Err(_) => break,

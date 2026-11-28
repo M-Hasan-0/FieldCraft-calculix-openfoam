@@ -42,7 +42,10 @@ impl FoamSolverApp {
 pub enum TurbulenceModel {
     Laminar,
     /// Steady/unsteady RANS `kOmegaSST` with strictly positive initial floors.
-    KOmegaSst { k: f64, omega: f64 },
+    KOmegaSst {
+        k: f64,
+        omega: f64,
+    },
     /// Large-Eddy Simulation (`WALE`).
     LesWale,
 }
@@ -125,11 +128,7 @@ impl Default for CfdCaseConfig {
 }
 
 /// Generate `0/`, `constant/`, and `system/` dictionaries for a single-region OpenFOAM case.
-pub fn write_single_region_case(
-    case_dir: &Path,
-    mesh: &PolyMesh,
-    cfg: &CfdCaseConfig,
-) -> Result<(), SolverError> {
+pub fn write_single_region_case(case_dir: &Path, mesh: &PolyMesh, cfg: &CfdCaseConfig) -> Result<(), SolverError> {
     if !(cfg.nu > 0.0 && cfg.nu.is_finite()) {
         return Err(SolverError::MeshConversion {
             entity: "transportProperties.nu".to_string(),
@@ -142,19 +141,13 @@ pub fn write_single_region_case(
         if !cfg.patches.contains_key(&patch.name) {
             return Err(SolverError::MeshConversion {
                 entity: patch.brep_tag.clone(),
-                details: format!(
-                    "boundary patch '{}' (BRep tag '{}') has no assigned OpenFOAM boundary condition",
-                    patch.name, patch.brep_tag
-                ),
+                details: format!("boundary patch '{}' (BRep tag '{}') has no assigned OpenFOAM boundary condition", patch.name, patch.brep_tag),
             });
         }
     }
 
-    let patch_comments: Vec<String> = mesh
-        .boundary
-        .iter()
-        .map(|p| format!("Patch: {} (BRep Tag {}, {} faces)", p.name, p.brep_tag, p.n_faces))
-        .collect();
+    let patch_comments: Vec<String> =
+        mesh.boundary.iter().map(|p| format!("Patch: {} (BRep Tag {}, {} faces)", p.name, p.brep_tag, p.n_faces)).collect();
 
     // 1. 0/U and 0/p
     write_velocity_field(case_dir, mesh, cfg, &patch_comments)?;
@@ -172,10 +165,7 @@ pub fn write_single_region_case(
         "dictionary",
         "\"constant\"",
         "transportProperties",
-        vec![
-            ("transportModel".to_string(), FoamValue::word("Newtonian")),
-            ("nu".to_string(), FoamValue::Scalar(cfg.nu)),
-        ],
+        vec![("transportModel".to_string(), FoamValue::word("Newtonian")), ("nu".to_string(), FoamValue::Scalar(cfg.nu))],
     );
     transport.write_to_file(&case_dir.join("constant/transportProperties"))?;
 
@@ -254,27 +244,19 @@ pub fn write_single_region_case(
     Ok(())
 }
 
-fn write_velocity_field(
-    case_dir: &Path,
-    mesh: &PolyMesh,
-    cfg: &CfdCaseConfig,
-    comments: &[String],
-) -> Result<(), SolverError> {
+fn write_velocity_field(case_dir: &Path, mesh: &PolyMesh, cfg: &CfdCaseConfig, comments: &[String]) -> Result<(), SolverError> {
     let mut bfield: Vec<(String, FoamValue)> = Vec::new();
     for patch in &mesh.boundary {
-        let bc = cfg.patches.get(&patch.name).ok_or_else(|| SolverError::MeshConversion {
-            entity: patch.name.clone(),
-            details: "missing velocity BC".to_string(),
-        })?;
+        let bc = cfg
+            .patches
+            .get(&patch.name)
+            .ok_or_else(|| SolverError::MeshConversion { entity: patch.name.clone(), details: "missing velocity BC".to_string() })?;
         let val = match bc {
             PatchBc::NoSlipWall => FoamValue::dict(vec![("type", FoamValue::word("noSlip"))]),
-            PatchBc::MovingWall { velocity } | PatchBc::VelocityInlet { velocity } => FoamValue::dict(vec![
-                ("type", FoamValue::word("fixedValue")),
-                ("value", FoamValue::uniform_vector(*velocity)),
-            ]),
-            PatchBc::PressureOutlet { .. } => FoamValue::dict(vec![
-                ("type", FoamValue::word("zeroGradient")),
-            ]),
+            PatchBc::MovingWall { velocity } | PatchBc::VelocityInlet { velocity } => {
+                FoamValue::dict(vec![("type", FoamValue::word("fixedValue")), ("value", FoamValue::uniform_vector(*velocity))])
+            }
+            PatchBc::PressureOutlet { .. } => FoamValue::dict(vec![("type", FoamValue::word("zeroGradient"))]),
             PatchBc::SymmetryPlane => FoamValue::dict(vec![("type", FoamValue::word("symmetryPlane"))]),
             PatchBc::Empty => FoamValue::dict(vec![("type", FoamValue::word("empty"))]),
         };
@@ -295,26 +277,20 @@ fn write_velocity_field(
     doc.write_to_file(&case_dir.join("0/U"))
 }
 
-fn write_pressure_field(
-    case_dir: &Path,
-    mesh: &PolyMesh,
-    cfg: &CfdCaseConfig,
-    comments: &[String],
-) -> Result<(), SolverError> {
+fn write_pressure_field(case_dir: &Path, mesh: &PolyMesh, cfg: &CfdCaseConfig, comments: &[String]) -> Result<(), SolverError> {
     let mut bfield: Vec<(String, FoamValue)> = Vec::new();
     for patch in &mesh.boundary {
-        let bc = cfg.patches.get(&patch.name).ok_or_else(|| SolverError::MeshConversion {
-            entity: patch.name.clone(),
-            details: "missing pressure BC".to_string(),
-        })?;
+        let bc = cfg
+            .patches
+            .get(&patch.name)
+            .ok_or_else(|| SolverError::MeshConversion { entity: patch.name.clone(), details: "missing pressure BC".to_string() })?;
         let val = match bc {
             PatchBc::NoSlipWall | PatchBc::MovingWall { .. } | PatchBc::VelocityInlet { .. } => {
                 FoamValue::dict(vec![("type", FoamValue::word("zeroGradient"))])
             }
-            PatchBc::PressureOutlet { pressure } => FoamValue::dict(vec![
-                ("type", FoamValue::word("fixedValue")),
-                ("value", FoamValue::uniform_scalar(*pressure)),
-            ]),
+            PatchBc::PressureOutlet { pressure } => {
+                FoamValue::dict(vec![("type", FoamValue::word("fixedValue")), ("value", FoamValue::uniform_scalar(*pressure))])
+            }
             PatchBc::SymmetryPlane => FoamValue::dict(vec![("type", FoamValue::word("symmetryPlane"))]),
             PatchBc::Empty => FoamValue::dict(vec![("type", FoamValue::word("empty"))]),
         };
@@ -348,55 +324,37 @@ fn write_turbulence_fields(
     let mut nut_bf = Vec::new();
 
     for patch in &mesh.boundary {
-        let bc = cfg.patches.get(&patch.name).ok_or_else(|| SolverError::MeshConversion {
-            entity: patch.name.clone(),
-            details: "missing turbulence BC".to_string(),
-        })?;
+        let bc = cfg
+            .patches
+            .get(&patch.name)
+            .ok_or_else(|| SolverError::MeshConversion { entity: patch.name.clone(), details: "missing turbulence BC".to_string() })?;
         match bc {
             PatchBc::NoSlipWall | PatchBc::MovingWall { .. } => {
                 k_bf.push((
                     patch.name.clone(),
-                    FoamValue::dict(vec![
-                        ("type", FoamValue::word("kqRWallFunction")),
-                        ("value", FoamValue::uniform_scalar(k_val)),
-                    ]),
+                    FoamValue::dict(vec![("type", FoamValue::word("kqRWallFunction")), ("value", FoamValue::uniform_scalar(k_val))]),
                 ));
                 w_bf.push((
                     patch.name.clone(),
-                    FoamValue::dict(vec![
-                        ("type", FoamValue::word("omegaWallFunction")),
-                        ("value", FoamValue::uniform_scalar(omega_val)),
-                    ]),
+                    FoamValue::dict(vec![("type", FoamValue::word("omegaWallFunction")), ("value", FoamValue::uniform_scalar(omega_val))]),
                 ));
                 nut_bf.push((
                     patch.name.clone(),
-                    FoamValue::dict(vec![
-                        ("type", FoamValue::word("nutkWallFunction")),
-                        ("value", FoamValue::uniform_scalar(0.0)),
-                    ]),
+                    FoamValue::dict(vec![("type", FoamValue::word("nutkWallFunction")), ("value", FoamValue::uniform_scalar(0.0))]),
                 ));
             }
             PatchBc::VelocityInlet { .. } => {
                 k_bf.push((
                     patch.name.clone(),
-                    FoamValue::dict(vec![
-                        ("type", FoamValue::word("fixedValue")),
-                        ("value", FoamValue::uniform_scalar(k_val)),
-                    ]),
+                    FoamValue::dict(vec![("type", FoamValue::word("fixedValue")), ("value", FoamValue::uniform_scalar(k_val))]),
                 ));
                 w_bf.push((
                     patch.name.clone(),
-                    FoamValue::dict(vec![
-                        ("type", FoamValue::word("fixedValue")),
-                        ("value", FoamValue::uniform_scalar(omega_val)),
-                    ]),
+                    FoamValue::dict(vec![("type", FoamValue::word("fixedValue")), ("value", FoamValue::uniform_scalar(omega_val))]),
                 ));
                 nut_bf.push((
                     patch.name.clone(),
-                    FoamValue::dict(vec![
-                        ("type", FoamValue::word("calculated")),
-                        ("value", FoamValue::uniform_scalar(0.0)),
-                    ]),
+                    FoamValue::dict(vec![("type", FoamValue::word("calculated")), ("value", FoamValue::uniform_scalar(0.0))]),
                 ));
             }
             PatchBc::PressureOutlet { .. } => {
@@ -404,10 +362,7 @@ fn write_turbulence_fields(
                 w_bf.push((patch.name.clone(), FoamValue::dict(vec![("type", FoamValue::word("zeroGradient"))])));
                 nut_bf.push((
                     patch.name.clone(),
-                    FoamValue::dict(vec![
-                        ("type", FoamValue::word("calculated")),
-                        ("value", FoamValue::uniform_scalar(0.0)),
-                    ]),
+                    FoamValue::dict(vec![("type", FoamValue::word("calculated")), ("value", FoamValue::uniform_scalar(0.0))]),
                 ));
             }
             PatchBc::SymmetryPlane => {
@@ -488,34 +443,16 @@ fn write_fv_schemes(case_dir: &Path, cfg: &CfdCaseConfig) -> Result<(), SolverEr
         "\"system\"",
         "fvSchemes",
         vec![
-            (
-                "ddtSchemes".to_string(),
-                FoamValue::dict(vec![("default", FoamValue::word(ddt_scheme))]),
-            ),
+            ("ddtSchemes".to_string(), FoamValue::dict(vec![("default", FoamValue::word(ddt_scheme))])),
             (
                 "gradSchemes".to_string(),
-                FoamValue::dict(vec![
-                    ("default", FoamValue::word("Gauss linear")),
-                    ("grad(U)", FoamValue::word("cellLimited Gauss linear 1")),
-                ]),
+                FoamValue::dict(vec![("default", FoamValue::word("Gauss linear")), ("grad(U)", FoamValue::word("cellLimited Gauss linear 1"))]),
             ),
             ("divSchemes".to_string(), FoamValue::dict(div_entries)),
-            (
-                "laplacianSchemes".to_string(),
-                FoamValue::dict(vec![("default", FoamValue::word("Gauss linear corrected"))]),
-            ),
-            (
-                "interpolationSchemes".to_string(),
-                FoamValue::dict(vec![("default", FoamValue::word("linear"))]),
-            ),
-            (
-                "snGradSchemes".to_string(),
-                FoamValue::dict(vec![("default", FoamValue::word("corrected"))]),
-            ),
-            (
-                "wallDist".to_string(),
-                FoamValue::dict(vec![("method", FoamValue::word("meshWave"))]),
-            ),
+            ("laplacianSchemes".to_string(), FoamValue::dict(vec![("default", FoamValue::word("Gauss linear corrected"))])),
+            ("interpolationSchemes".to_string(), FoamValue::dict(vec![("default", FoamValue::word("linear"))])),
+            ("snGradSchemes".to_string(), FoamValue::dict(vec![("default", FoamValue::word("corrected"))])),
+            ("wallDist".to_string(), FoamValue::dict(vec![("method", FoamValue::word("meshWave"))])),
         ],
     );
     doc.write_to_file(&case_dir.join("system/fvSchemes"))
@@ -523,11 +460,7 @@ fn write_fv_schemes(case_dir: &Path, cfg: &CfdCaseConfig) -> Result<(), SolverEr
 
 /// Write `system/fvSolution` with explicit `nNonOrthogonalCorrectors` (callable again by the
 /// automated `checkMesh` pre-flight gate when non-orthogonality exceeds 70 deg).
-pub fn write_fv_solution(
-    case_dir: &Path,
-    cfg: &CfdCaseConfig,
-    non_orth_correctors: u32,
-) -> Result<(), SolverError> {
+pub fn write_fv_solution(case_dir: &Path, cfg: &CfdCaseConfig, non_orth_correctors: u32) -> Result<(), SolverError> {
     let mut solvers = vec![
         (
             "p".to_string(),
@@ -554,10 +487,7 @@ pub fn write_fv_solution(
         ("consistent", FoamValue::word("yes")),
         (
             "residualControl",
-            FoamValue::dict(vec![
-                ("p", FoamValue::Scalar(cfg.residual_tolerance)),
-                ("U", FoamValue::Scalar(cfg.residual_tolerance)),
-            ]),
+            FoamValue::dict(vec![("p", FoamValue::Scalar(cfg.residual_tolerance)), ("U", FoamValue::Scalar(cfg.residual_tolerance))]),
         ),
     ];
     if cfg.p_ref_required {
@@ -595,17 +525,10 @@ pub fn write_fv_solution(
             (
                 "relaxationFactors".to_string(),
                 FoamValue::dict(vec![
-                    (
-                        "fields",
-                        FoamValue::dict(vec![("p", FoamValue::Scalar(0.3))]),
-                    ),
+                    ("fields", FoamValue::dict(vec![("p", FoamValue::Scalar(0.3))])),
                     (
                         "equations",
-                        FoamValue::dict(vec![
-                            ("U", FoamValue::Scalar(0.7)),
-                            ("k", FoamValue::Scalar(0.7)),
-                            ("omega", FoamValue::Scalar(0.7)),
-                        ]),
+                        FoamValue::dict(vec![("U", FoamValue::Scalar(0.7)), ("k", FoamValue::Scalar(0.7)), ("omega", FoamValue::Scalar(0.7))]),
                     ),
                 ]),
             ),
@@ -617,8 +540,7 @@ pub fn write_fv_solution(
 /// Patch `nNonOrthogonalCorrectors` inside an existing `system/fvSolution` when the `checkMesh`
 /// gate detects non-orthogonality > 70 degrees.
 pub fn inject_non_orthogonal_correctors(fv_solution_path: &Path, count: u32) -> Result<(), SolverError> {
-    let raw = std::fs::read_to_string(fv_solution_path)
-        .map_err(|e| SolverError::io(fv_solution_path.display().to_string(), e))?;
+    let raw = std::fs::read_to_string(fv_solution_path).map_err(|e| SolverError::io(fv_solution_path.display().to_string(), e))?;
     let mut updated = String::with_capacity(raw.len() + 32);
     let mut replaced = false;
     for line in raw.lines() {
@@ -635,8 +557,7 @@ pub fn inject_non_orthogonal_correctors(fv_solution_path: &Path, count: u32) -> 
     if !replaced {
         updated.push_str(&format!("\nSIMPLE\n{{\n    nNonOrthogonalCorrectors {count};\n}}\n"));
     }
-    std::fs::write(fv_solution_path, updated)
-        .map_err(|e| SolverError::io(fv_solution_path.display().to_string(), e))
+    std::fs::write(fv_solution_path, updated).map_err(|e| SolverError::io(fv_solution_path.display().to_string(), e))
 }
 
 /// Write a `system/decomposeParDict` using `scotch` (load-balanced general unstructured decomposition).
@@ -645,10 +566,7 @@ pub fn write_decompose_par_dict(path: &Path, ranks: u32) -> Result<(), SolverErr
         "dictionary",
         "\"system\"",
         "decomposeParDict",
-        vec![
-            ("numberOfSubdomains".to_string(), FoamValue::Int(i64::from(ranks))),
-            ("method".to_string(), FoamValue::word("scotch")),
-        ],
+        vec![("numberOfSubdomains".to_string(), FoamValue::Int(i64::from(ranks))), ("method".to_string(), FoamValue::word("scotch"))],
     );
     doc.write_to_file(path)
 }

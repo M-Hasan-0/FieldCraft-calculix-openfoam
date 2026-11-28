@@ -67,11 +67,7 @@ fn add3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
 }
 
 fn cross3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
 fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -115,10 +111,7 @@ pub fn build_polymesh(mesh: &VolumeMesh) -> Result<PolyMesh, SolverError> {
 
 /// Convert a [`VolumeMesh`] into a verified [`PolyMesh`] with explicit per-patch OpenFOAM types
 /// (`"wall"`, `"patch"`, `"empty"`, `"symmetryPlane"`, `"mappedWall"`, etc.).
-pub fn build_polymesh_with_patch_types(
-    mesh: &VolumeMesh,
-    patch_types: &BTreeMap<String, String>,
-) -> Result<PolyMesh, SolverError> {
+pub fn build_polymesh_with_patch_types(mesh: &VolumeMesh, patch_types: &BTreeMap<String, String>) -> Result<PolyMesh, SolverError> {
     if mesh.nodes.is_empty() || mesh.elements.is_empty() {
         return Err(SolverError::MeshConversion {
             entity: "VolumeMesh".to_string(),
@@ -131,15 +124,10 @@ pub fn build_polymesh_with_patch_types(
     let mut orig_to_zero_node: BTreeMap<u32, u32> = BTreeMap::new();
     for (&orig_id, &xyz) in &mesh.nodes {
         if !xyz.iter().all(|c| c.is_finite()) {
-            return Err(SolverError::MeshConversion {
-                entity: format!("node {orig_id}"),
-                details: format!("non-finite coordinates {xyz:?}"),
-            });
+            return Err(SolverError::MeshConversion { entity: format!("node {orig_id}"), details: format!("non-finite coordinates {xyz:?}") });
         }
-        let idx = u32::try_from(points.len()).map_err(|_| SolverError::MeshConversion {
-            entity: format!("node {orig_id}"),
-            details: "point count overflowed u32".to_string(),
-        })?;
+        let idx = u32::try_from(points.len())
+            .map_err(|_| SolverError::MeshConversion { entity: format!("node {orig_id}"), details: "point count overflowed u32".to_string() })?;
         points.push(xyz);
         orig_to_zero_node.insert(orig_id, idx);
     }
@@ -147,10 +135,7 @@ pub fn build_polymesh_with_patch_types(
     // Map tagged boundary faces from (orig_elem_id, local_face) -> (patch_name, brep_tag, patch_type).
     let mut elem_face_tags: BTreeMap<(u32, u8), (String, String, Option<String>)> = BTreeMap::new();
     for bf in &mesh.boundary_faces {
-        elem_face_tags.insert(
-            (bf.element_id, bf.local_face),
-            (bf.patch_name.clone(), bf.brep_tag.clone(), bf.patch_type.clone()),
-        );
+        elem_face_tags.insert((bf.element_id, bf.local_face), (bf.patch_name.clone(), bf.brep_tag.clone(), bf.patch_type.clone()));
     }
 
     // Step 2 & Step 3: Face canonicalization + Right-Hand Rule owner/neighbour orientation.
@@ -158,10 +143,8 @@ pub fn build_polymesh_with_patch_types(
     let mut face_map: BTreeMap<SortedFaceKey, FaceRecord> = BTreeMap::new();
 
     for (&orig_eid, elem) in &mesh.elements {
-        let cell_id = u32::try_from(cell_centers.len()).map_err(|_| SolverError::MeshConversion {
-            entity: format!("element {orig_eid}"),
-            details: "cell count overflowed u32".to_string(),
-        })?;
+        let cell_id = u32::try_from(cell_centers.len())
+            .map_err(|_| SolverError::MeshConversion { entity: format!("element {orig_eid}"), details: "cell count overflowed u32".to_string() })?;
 
         let corner_count = match elem.kind {
             ElementKind::Tet4 | ElementKind::Tet10 => 4,
@@ -204,8 +187,20 @@ pub fn build_polymesh_with_patch_types(
             let f_corners = match elem.kind {
                 ElementKind::Tet4 | ElementKind::Tet10 => 3,
                 ElementKind::Hex8 | ElementKind::Hex20 => 4,
-                ElementKind::Wedge6 => if f_idx < 2 { 3 } else { 4 },
-                ElementKind::Pyramid5 => if f_idx == 0 { 4 } else { 3 },
+                ElementKind::Wedge6 => {
+                    if f_idx < 2 {
+                        3
+                    } else {
+                        4
+                    }
+                }
+                ElementKind::Pyramid5 => {
+                    if f_idx == 0 {
+                        4
+                    } else {
+                        3
+                    }
+                }
                 _ => local.len(),
             };
             let mut verts: SmallVec<[u32; 4]> = SmallVec::with_capacity(f_corners);
@@ -274,10 +269,7 @@ pub fn build_polymesh_with_patch_types(
         if rec.neighbour.is_some() {
             internal.push(rec);
         } else {
-            let patch = rec
-                .patch_name
-                .clone()
-                .unwrap_or_else(|| "defaultFaces".to_string());
+            let patch = rec.patch_name.clone().unwrap_or_else(|| "defaultFaces".to_string());
             boundary_by_patch.entry(patch).or_default().push(rec);
         }
     }
@@ -308,41 +300,19 @@ pub fn build_polymesh_with_patch_types(
         recs.sort_by_key(|r| (r.owner, canonical_face_key(&r.vertices)));
         let start_face = faces.len();
         let n_faces = recs.len();
-        let brep_tag = recs
-            .first()
-            .and_then(|r| r.brep_tag.clone())
-            .unwrap_or_else(|| patch_name.clone());
-        let patch_type = patch_types
-            .get(&patch_name)
-            .cloned()
-            .or_else(|| recs.first().and_then(|r| r.patch_type.clone()))
-            .unwrap_or_else(|| "wall".to_string());
+        let brep_tag = recs.first().and_then(|r| r.brep_tag.clone()).unwrap_or_else(|| patch_name.clone());
+        let patch_type =
+            patch_types.get(&patch_name).cloned().or_else(|| recs.first().and_then(|r| r.patch_type.clone())).unwrap_or_else(|| "wall".to_string());
 
         for rec in recs {
             faces.push(rec.vertices);
             owner.push(rec.owner);
         }
 
-        boundary.push(PolyBoundaryPatch {
-            name: patch_name,
-            brep_tag,
-            patch_type,
-            start_face,
-            n_faces,
-            extra_entries: Vec::new(),
-        });
+        boundary.push(PolyBoundaryPatch { name: patch_name, brep_tag, patch_type, start_face, n_faces, extra_entries: Vec::new() });
     }
 
-    let poly = PolyMesh {
-        points,
-        n_cells: cell_centers.len(),
-        cell_centers,
-        faces,
-        owner,
-        neighbour,
-        boundary,
-        n_internal_faces,
-    };
+    let poly = PolyMesh { points, n_cells: cell_centers.len(), cell_centers, faces, owner, neighbour, boundary, n_internal_faces };
 
     verify_upper_triangular_and_winding(&poly)?;
     Ok(poly)
@@ -355,21 +325,13 @@ pub fn verify_upper_triangular_and_winding(mesh: &PolyMesh) -> Result<(), Solver
     if mesh.faces.len() != mesh.owner.len() {
         return Err(SolverError::MeshConversion {
             entity: "polyMesh".to_string(),
-            details: format!(
-                "face count ({}) != owner count ({})",
-                mesh.faces.len(),
-                mesh.owner.len()
-            ),
+            details: format!("face count ({}) != owner count ({})", mesh.faces.len(), mesh.owner.len()),
         });
     }
     if mesh.neighbour.len() != mesh.n_internal_faces {
         return Err(SolverError::MeshConversion {
             entity: "polyMesh".to_string(),
-            details: format!(
-                "neighbour count ({}) != n_internal_faces ({})",
-                mesh.neighbour.len(),
-                mesh.n_internal_faces
-            ),
+            details: format!("neighbour count ({}) != n_internal_faces ({})", mesh.neighbour.len(), mesh.n_internal_faces),
         });
     }
 
@@ -398,9 +360,7 @@ pub fn verify_upper_triangular_and_winding(mesh: &PolyMesh) -> Result<(), Solver
         {
             return Err(SolverError::MeshConversion {
                 entity: format!("face {f}"),
-                details: format!(
-                    "upper-triangular sort violation at face {f}: ({own}, {nb}) is not strictly greater than previous ({po}, {pn})"
-                ),
+                details: format!("upper-triangular sort violation at face {f}: ({own}, {nb}) is not strictly greater than previous ({po}, {pn})"),
             });
         }
         prev = Some((own, nb));
@@ -411,9 +371,7 @@ pub fn verify_upper_triangular_and_winding(mesh: &PolyMesh) -> Result<(), Solver
         if !(proj > 0.0) {
             return Err(SolverError::MeshConversion {
                 entity: format!("face {f}"),
-                details: format!(
-                    "right-hand winding violation on internal face {f} (owner={own}, neighbour={nb}): dot(Sf, Cn-Co) = {proj:.6e} <= 0"
-                ),
+                details: format!("right-hand winding violation on internal face {f} (owner={own}, neighbour={nb}): dot(Sf, Cn-Co) = {proj:.6e} <= 0"),
             });
         }
 
@@ -428,10 +386,7 @@ pub fn verify_upper_triangular_and_winding(mesh: &PolyMesh) -> Result<(), Solver
         if patch.start_face != expected_start {
             return Err(SolverError::MeshConversion {
                 entity: patch.name.clone(),
-                details: format!(
-                    "boundary patch '{}' startFace {} does not match expected {}",
-                    patch.name, patch.start_face, expected_start
-                ),
+                details: format!("boundary patch '{}' startFace {} does not match expected {}", patch.name, patch.start_face, expected_start),
             });
         }
         for f in patch.start_face..(patch.start_face + patch.n_faces) {
@@ -448,10 +403,7 @@ pub fn verify_upper_triangular_and_winding(mesh: &PolyMesh) -> Result<(), Solver
             if !(proj > 0.0) {
                 return Err(SolverError::MeshConversion {
                     entity: patch.name.clone(),
-                    details: format!(
-                        "reversed boundary normal on patch '{}' face {f} (owner={own}): dot(Sf, xf-xc) = {proj:.6e} <= 0",
-                        patch.name
-                    ),
+                    details: format!("reversed boundary normal on patch '{}' face {f} (owner={own}): dot(Sf, xf-xc) = {proj:.6e} <= 0", patch.name),
                 });
             }
             cell_vol6[own as usize] += proj;
@@ -462,11 +414,7 @@ pub fn verify_upper_triangular_and_winding(mesh: &PolyMesh) -> Result<(), Solver
     if expected_start != mesh.faces.len() {
         return Err(SolverError::MeshConversion {
             entity: "polyMesh/boundary".to_string(),
-            details: format!(
-                "boundary patches cover {} faces, expected {}",
-                expected_start,
-                mesh.faces.len()
-            ),
+            details: format!("boundary patches cover {} faces, expected {}", expected_start, mesh.faces.len()),
         });
     }
 
@@ -487,16 +435,9 @@ pub fn verify_upper_triangular_and_winding(mesh: &PolyMesh) -> Result<(), Solver
 pub fn write_polymesh(mesh: &PolyMesh, polymesh_dir: &Path) -> Result<(), SolverError> {
     verify_upper_triangular_and_winding(mesh)?;
 
-    std::fs::create_dir_all(polymesh_dir)
-        .map_err(|e| SolverError::io(polymesh_dir.display().to_string(), e))?;
+    std::fs::create_dir_all(polymesh_dir).map_err(|e| SolverError::io(polymesh_dir.display().to_string(), e))?;
 
-    let note = format!(
-        "nPoints:{} nCells:{} nFaces:{} nInternalFaces:{}",
-        mesh.points.len(),
-        mesh.n_cells,
-        mesh.faces.len(),
-        mesh.n_internal_faces
-    );
+    let note = format!("nPoints:{} nCells:{} nFaces:{} nInternalFaces:{}", mesh.points.len(), mesh.n_cells, mesh.faces.len(), mesh.n_internal_faces);
 
     // 1. points
     {
@@ -563,11 +504,7 @@ pub fn write_polymesh(mesh: &PolyMesh, polymesh_dir: &Path) -> Result<(), Solver
         let mut s = doc.render_header();
         let _ = writeln!(s, "{}\n(", mesh.boundary.len());
         for patch in &mesh.boundary {
-            let _ = writeln!(
-                s,
-                "    // Patch: {} (BRep Tag {}, {} faces)",
-                patch.name, patch.brep_tag, patch.n_faces
-            );
+            let _ = writeln!(s, "    // Patch: {} (BRep Tag {}, {} faces)", patch.name, patch.brep_tag, patch.n_faces);
             let _ = writeln!(s, "    {}", patch.name);
             s.push_str("    {\n");
             let _ = writeln!(s, "        type            {};", patch.patch_type);

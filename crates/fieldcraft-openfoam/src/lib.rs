@@ -7,6 +7,8 @@
 #![forbid(unsafe_code)]
 
 pub mod case_builder;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod cht;
 pub mod dict_ast;
 pub mod field_reader;
 pub mod function_objects;
@@ -22,19 +24,17 @@ mod backend {
 
     use crossbeam_channel::Sender;
     use fieldcraft_solver_api::manifest::{
-        CaseManifest, MANIFEST_SCHEMA_VERSION, MeshStats, render_reproduce_script, write_case_manifest,
-        write_reproduce_script,
+        CaseManifest, MANIFEST_SCHEMA_VERSION, MeshStats, render_reproduce_script, write_case_manifest, write_reproduce_script,
     };
     use fieldcraft_solver_api::telemetry::{TelemetryEvent, now_unix_ms};
     use fieldcraft_solver_api::{
-        ExecutionSummary, ExternalSolver, FieldDataset, LineParser, PreparedJob, SimulationCase, SolverError,
-        ToolchainInfo, ValidationDiagnostic, VolumeMesh, discover_mpirun, discover_openfoam, execute_job,
+        ExecutionSummary, ExternalSolver, FieldDataset, LineParser, PreparedJob, SimulationCase, SolverError, ToolchainInfo, ValidationDiagnostic,
+        VolumeMesh, discover_mpirun, discover_openfoam, execute_job,
     };
     use tracing::{info, warn};
 
     use crate::case_builder::{
-        CfdCaseConfig, MIN_TURBULENCE_K, MIN_TURBULENCE_OMEGA, TurbulenceModel, inject_non_orthogonal_correctors,
-        write_single_region_case,
+        CfdCaseConfig, MIN_TURBULENCE_K, MIN_TURBULENCE_OMEGA, TurbulenceModel, inject_non_orthogonal_correctors, write_single_region_case,
     };
     use crate::field_reader::{find_latest_time_dir, read_vol_scalar_field, read_vol_vector_field};
     use crate::function_objects::{parse_stdout_residual_line, tailer::ResidualTailer};
@@ -88,7 +88,8 @@ mod backend {
                     min_vol = v;
                 }
             }
-            if trimmed.starts_with("Failed ") && trimmed.contains("mesh checks")
+            if trimmed.starts_with("Failed ")
+                && trimmed.contains("mesh checks")
                 && let Some(tok) = trimmed.split_whitespace().nth(1)
                 && let Ok(n) = tok.parse::<usize>()
             {
@@ -145,14 +146,8 @@ mod backend {
             for (k, v) in &self.toolchain.env {
                 cmd.env(k, v);
             }
-            let output = cmd
-                .output()
-                .map_err(|e| SolverError::io(check_mesh_bin.display().to_string(), e))?;
-            let combined = format!(
-                "{}\n{}",
-                String::from_utf8_lossy(&output.stdout),
-                String::from_utf8_lossy(&output.stderr)
-            );
+            let output = cmd.output().map_err(|e| SolverError::io(check_mesh_bin.display().to_string(), e))?;
+            let combined = format!("{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
             Ok(parse_check_mesh_output(&combined))
         }
 
@@ -165,9 +160,7 @@ mod backend {
             for (k, v) in &self.toolchain.env {
                 cmd.env(k, v);
             }
-            let output = cmd
-                .output()
-                .map_err(|e| SolverError::io(bin.display().to_string(), e))?;
+            let output = cmd.output().map_err(|e| SolverError::io(bin.display().to_string(), e))?;
             let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
             let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
             if !output.status.success() {
@@ -216,7 +209,9 @@ mod backend {
                     diags.push(ValidationDiagnostic::error(
                         "OF_TURBULENCE_OMEGA_FLOOR",
                         Some("0/omega".to_string()),
-                        format!("Initial specific dissipation rate omega={omega} is below safe floor {MIN_TURBULENCE_OMEGA} (causes Iteration 1 SIGFPE)."),
+                        format!(
+                            "Initial specific dissipation rate omega={omega} is below safe floor {MIN_TURBULENCE_OMEGA} (causes Iteration 1 SIGFPE)."
+                        ),
                         format!("Set initial omega >= {MIN_TURBULENCE_OMEGA} 1/s."),
                     ));
                 }
@@ -225,9 +220,7 @@ mod backend {
             // Ensure every tagged B-rep boundary patch has a matching OpenFOAM BC (zero silent fallbacks!).
             let mut seen_patches: BTreeMap<&str, &str> = BTreeMap::new();
             for bf in &case.mesh.boundary_faces {
-                seen_patches
-                    .entry(bf.patch_name.as_str())
-                    .or_insert(bf.brep_tag.as_str());
+                seen_patches.entry(bf.patch_name.as_str()).or_insert(bf.brep_tag.as_str());
             }
             for (patch, brep_tag) in seen_patches {
                 if !self.config.patches.contains_key(patch) {
@@ -247,15 +240,10 @@ mod backend {
             let diagnostics = self.validate(case);
             SolverError::check_diagnostics(diagnostics)?;
 
-            std::fs::create_dir_all(run_dir)
-                .map_err(|e| SolverError::io(run_dir.display().to_string(), e))?;
+            std::fs::create_dir_all(run_dir).map_err(|e| SolverError::io(run_dir.display().to_string(), e))?;
 
-            let patch_types: BTreeMap<String, String> = self
-                .config
-                .patches
-                .iter()
-                .map(|(k, v)| (k.clone(), v.poly_patch_type().to_string()))
-                .collect();
+            let patch_types: BTreeMap<String, String> =
+                self.config.patches.iter().map(|(k, v)| (k.clone(), v.poly_patch_type().to_string())).collect();
 
             let poly = build_polymesh_with_patch_types(&case.mesh, &patch_types)?;
             write_polymesh(&poly, &run_dir.join("constant/polyMesh"))?;
@@ -263,26 +251,15 @@ mod backend {
 
             let solver_bin = self.toolchain.resolve_foam_tool(self.config.solver.binary_name())?;
             let mpi_ranks = case.mpi_ranks.or(self.config.mpi_ranks);
-            let mpirun_binary = if mpi_ranks.is_some_and(|r| r > 1) {
-                Some(discover_mpirun(None, &self.toolchain.env)?)
-            } else {
-                None
-            };
+            let mpirun_binary = if mpi_ranks.is_some_and(|r| r > 1) { Some(discover_mpirun(None, &self.toolchain.env)?) } else { None };
 
             let mut args = Vec::new();
             if mpi_ranks.is_some_and(|r| r > 1) {
                 args.push("-parallel".to_string());
             }
 
-            let script_body = render_reproduce_script(
-                &self.toolchain.name,
-                run_dir,
-                &solver_bin,
-                &args,
-                &self.toolchain.env,
-                mpi_ranks,
-                mpirun_binary.as_deref(),
-            );
+            let script_body =
+                render_reproduce_script(&self.toolchain.name, run_dir, &solver_bin, &args, &self.toolchain.env, mpi_ranks, mpirun_binary.as_deref());
             let reproduce_script_path = write_reproduce_script(run_dir, &script_body)?;
 
             let mut command_line = vec![solver_bin.display().to_string()];
@@ -377,20 +354,12 @@ mod backend {
             let (time, time_dir) = find_latest_time_dir(run_dir)?;
             let n_cells = mesh.elements.len();
 
-            let mut ds = FieldDataset {
-                solver: self.toolchain.name.clone(),
-                time,
-                ..FieldDataset::default()
-            };
+            let mut ds = FieldDataset { solver: self.toolchain.name.clone(), time, ..FieldDataset::default() };
 
             let u_path = time_dir.join("U");
             if u_path.is_file() {
                 let u = read_vol_vector_field(&u_path, n_cells)?;
-                let speed: Vec<f64> = u
-                    .internal
-                    .iter()
-                    .map(|v| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt())
-                    .collect();
+                let speed: Vec<f64> = u.internal.iter().map(|v| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt()).collect();
                 ds.cell_vectors.insert("U".to_string(), u.internal);
                 ds.cell_scalars.insert("U_mag".to_string(), speed);
             }
@@ -425,19 +394,14 @@ mod tests {
     use std::sync::atomic::AtomicBool;
 
     use fieldcraft_model::{Element, ElementKind, Model};
-    use fieldcraft_solver_api::{
-        ExternalSolver, SimulationCase, TaggedBoundaryFace, TelemetryChannel, TelemetryEvent, VolumeMesh,
-    };
+    use fieldcraft_solver_api::{ExternalSolver, SimulationCase, TaggedBoundaryFace, TelemetryChannel, TelemetryEvent, VolumeMesh};
 
     use crate::case_builder::{CfdCaseConfig, FoamSolverApp, PatchBc, TurbulenceModel};
     use crate::polymesh::{build_polymesh, verify_upper_triangular_and_winding, write_polymesh};
 
     fn temp_dir(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "fieldcraft_of_{tag}_{}_{}",
-            std::process::id(),
-            fieldcraft_solver_api::telemetry::now_unix_ms()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("fieldcraft_of_{tag}_{}_{}", std::process::id(), fieldcraft_solver_api::telemetry::now_unix_ms()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -564,13 +528,7 @@ mod tests {
             add_tet(b[0], t[0], t[3], ctr);
         }
 
-        VolumeMesh {
-            nodes,
-            elements,
-            boundary_faces: Vec::new(),
-            element_sets: BTreeMap::new(),
-            node_sets: BTreeMap::new(),
-        }
+        VolumeMesh { nodes, elements, boundary_faces: Vec::new(), element_sets: BTreeMap::new(), node_sets: BTreeMap::new() }
     }
 
     /// Phase 4 Mandatory Verification Test:
@@ -586,10 +544,7 @@ mod tests {
         // Verify Playbook guard catches broken upper-triangular ordering.
         let mut corrupted = poly.clone();
         corrupted.owner[0] = corrupted.neighbour[0] + 1;
-        assert!(
-            verify_upper_triangular_and_winding(&corrupted).is_err(),
-            "playbook check must reject owner > neighbour"
-        );
+        assert!(verify_upper_triangular_and_winding(&corrupted).is_err(), "playbook check must reject owner > neighbour");
 
         let run_dir = temp_dir("phase4_mixed");
         write_polymesh(&poly, &run_dir.join("constant/polyMesh")).unwrap();
@@ -599,20 +554,13 @@ mod tests {
         cfg_min.patches.insert("defaultFaces".to_string(), PatchBc::NoSlipWall);
         case_builder::write_single_region_case(&run_dir, &poly, &cfg_min).unwrap();
 
-        let backend = OpenFoamBackend::discover(None, cfg_min)
-            .expect("OpenFOAM must be installed for Phase 4 verification");
-        let report = backend
-            .run_check_mesh(&run_dir, &["-allGeometry", "-allTopology"])
-            .expect("checkMesh execution failed");
+        let backend = OpenFoamBackend::discover(None, cfg_min).expect("OpenFOAM must be installed for Phase 4 verification");
+        let report = backend.run_check_mesh(&run_dir, &["-allGeometry", "-allTopology"]).expect("checkMesh execution failed");
 
         eprintln!("Phase 4 checkMesh:\n{}", report.raw_output);
         assert!(report.mesh_ok, "checkMesh did not report Mesh OK:\n{}", report.raw_output);
         assert_eq!(report.failed_checks, 0);
-        assert!(
-            !report.raw_output.contains("FOAM Warning"),
-            "checkMesh emitted warnings:\n{}",
-            report.raw_output
-        );
+        assert!(!report.raw_output.contains("FOAM Warning"), "checkMesh emitted warnings:\n{}", report.raw_output);
         assert!(report.min_volume > 0.0);
 
         let _ = std::fs::remove_dir_all(&run_dir);
@@ -724,16 +672,7 @@ mod tests {
             }
         }
 
-        (
-            VolumeMesh {
-                nodes,
-                elements,
-                boundary_faces,
-                element_sets: BTreeMap::new(),
-                node_sets: BTreeMap::new(),
-            },
-            cell_xy,
-        )
+        (VolumeMesh { nodes, elements, boundary_faces, element_sets: BTreeMap::new(), node_sets: BTreeMap::new() }, cell_xy)
     }
 
     /// Phase 5 Mandatory Verification Test 1 — Lid-Driven Cavity (Re = 100):
@@ -743,17 +682,7 @@ mod tests {
     fn phase5_lid_driven_cavity_re100_ghia_benchmark() {
         let nx = 40usize;
         let ny = 40usize;
-        let (mesh, cell_xy) = build_2d_rect_hex_mesh(
-            nx,
-            ny,
-            1.0,
-            1.0,
-            0.05,
-            "movingWall",
-            "fixedWalls",
-            "fixedWalls",
-            "fixedWalls",
-        );
+        let (mesh, cell_xy) = build_2d_rect_hex_mesh(nx, ny, 1.0, 1.0, 0.05, "movingWall", "fixedWalls", "fixedWalls", "fixedWalls");
 
         let mut patches = BTreeMap::new();
         patches.insert("movingWall".to_string(), PatchBc::MovingWall { velocity: [1.0, 0.0, 0.0] });
@@ -792,29 +721,17 @@ mod tests {
         let run_dir = temp_dir("phase5_cavity");
         let job = backend.prepare_case(&case, &run_dir).unwrap();
         let (tx, rx) = TelemetryChannel::unbounded().split();
-        let summary = backend
-            .execute(&job, tx, Arc::new(AtomicBool::new(false)))
-            .expect("simpleFoam lid-driven cavity failed");
+        let summary = backend.execute(&job, tx, Arc::new(AtomicBool::new(false))).expect("simpleFoam lid-driven cavity failed");
         assert_eq!(summary.exit_code, 0);
 
         // Verify residuals converged below 1e-5 and telemetry events were emitted.
         let events: Vec<TelemetryEvent> = rx.try_iter().collect();
-        let residual_events: Vec<&TelemetryEvent> = events
-            .iter()
-            .filter(|e| matches!(e, TelemetryEvent::Residual { .. }))
-            .collect();
+        let residual_events: Vec<&TelemetryEvent> = events.iter().filter(|e| matches!(e, TelemetryEvent::Residual { .. })).collect();
         assert!(!residual_events.is_empty(), "expected live residual telemetry events");
 
         for field in ["Ux", "Uy", "p"] {
-            let final_res = summary
-                .final_residuals
-                .get(field)
-                .copied()
-                .expect("missing residual for field");
-            assert!(
-                final_res < 1.0e-5,
-                "field {field} did not converge below 1e-5 (final={final_res:.3e})"
-            );
+            let final_res = summary.final_residuals.get(field).copied().expect("missing residual for field");
+            assert!(final_res < 1.0e-5, "field {field} did not converge below 1e-5 (final={final_res:.3e})");
         }
 
         // Load native OpenFOAM fields via field_reader.rs (no foamToVTK).
@@ -866,11 +783,7 @@ mod tests {
             }
         }
         eprintln!("Lid-Driven Cavity (Re=100) max |u - u_Ghia| / U_lid = {:.3}%", max_err_u * 100.0);
-        assert!(
-            max_err_u < 0.02,
-            "Ghia et al. centerline u-velocity error {:.2}% exceeded 2%",
-            max_err_u * 100.0
-        );
+        assert!(max_err_u < 0.02, "Ghia et al. centerline u-velocity error {:.2}% exceeded 2%", max_err_u * 100.0);
 
         let _ = std::fs::remove_dir_all(&run_dir);
     }
@@ -891,7 +804,7 @@ mod tests {
         let nx_dn = 50usize;
         let nx_tot = nx_up + nx_dn;
         let ny_step = 10usize; // y in [0.0, 0.5]
-        let ny_tot = 20usize;  // y in [0.0, 1.0]
+        let ny_tot = 20usize; // y in [0.0, 1.0]
 
         let mut nodes: BTreeMap<u32, [f64; 3]> = BTreeMap::new();
         let mut grid = vec![vec![[0u32; 2]; ny_tot + 1]; nx_tot + 1];
@@ -901,17 +814,13 @@ mod tests {
         let is_fluid = |ix: usize, iy: usize| -> bool { ix >= nx_up || iy >= ny_step };
         for ix in 0..=nx_tot {
             for iy in 0..=ny_tot {
-                let touched = [
-                    (ix.checked_sub(1), iy.checked_sub(1)),
-                    (ix.checked_sub(1), Some(iy)),
-                    (Some(ix), iy.checked_sub(1)),
-                    (Some(ix), Some(iy)),
-                ]
-                .into_iter()
-                .any(|(cx, cy)| match (cx, cy) {
-                    (Some(x), Some(y)) if x < nx_tot && y < ny_tot => is_fluid(x, y),
-                    _ => false,
-                });
+                let touched =
+                    [(ix.checked_sub(1), iy.checked_sub(1)), (ix.checked_sub(1), Some(iy)), (Some(ix), iy.checked_sub(1)), (Some(ix), Some(iy))]
+                        .into_iter()
+                        .any(|(cx, cy)| match (cx, cy) {
+                            (Some(x), Some(y)) if x < nx_tot && y < ny_tot => is_fluid(x, y),
+                            _ => false,
+                        });
                 if touched {
                     let x = -2.0 + (ix as f64) * dx;
                     let y = (iy as f64) * dy;
@@ -1011,13 +920,7 @@ mod tests {
             }
         }
 
-        let mesh = VolumeMesh {
-            nodes,
-            elements,
-            boundary_faces,
-            element_sets: BTreeMap::new(),
-            node_sets: BTreeMap::new(),
-        };
+        let mesh = VolumeMesh { nodes, elements, boundary_faces, element_sets: BTreeMap::new(), node_sets: BTreeMap::new() };
 
         let mut patches = BTreeMap::new();
         patches.insert("inlet".to_string(), PatchBc::VelocityInlet { velocity: [1.0, 0.0, 0.0] });
@@ -1057,9 +960,7 @@ mod tests {
         let run_dir = temp_dir("phase5_bfs");
         let job = backend.prepare_case(&case, &run_dir).unwrap();
         let (tx, _rx) = TelemetryChannel::unbounded().split();
-        let summary = backend
-            .execute(&job, tx, Arc::new(AtomicBool::new(false)))
-            .expect("simpleFoam backward-facing step failed");
+        let summary = backend.execute(&job, tx, Arc::new(AtomicBool::new(false))).expect("simpleFoam backward-facing step failed");
         assert_eq!(summary.exit_code, 0);
 
         for field in ["Ux", "Uy", "p"] {
@@ -1077,10 +978,235 @@ mod tests {
             .map(|(vel, _)| vel[0])
             .fold(f64::INFINITY, f64::min);
         eprintln!("Backward-Facing Step min u_x in recirculation zone = {min_ux_recirc:.4} m/s");
-        assert!(
-            min_ux_recirc < -0.02,
-            "expected recirculation zone behind step (u_x < -0.02), got {min_ux_recirc}"
+        assert!(min_ux_recirc < -0.02, "expected recirculation zone behind step (u_x < -0.02), got {min_ux_recirc}");
+
+        let _ = std::fs::remove_dir_all(&run_dir);
+    }
+
+    /// Phase 6 Mandatory Verification Test:
+    /// 4-rank `mpirun` + `chtMultiRegionSimpleFoam` / `chtMultiRegionFoam` coupled solid/fluid
+    /// heatsink case converges energy balance within 0.5% and reads continuous temperature across
+    /// the solid/fluid interface (`fluid_to_solid` <-> `solid_to_fluid`), alongside 8-layer prism
+    /// boundary-layer extrusion verification.
+    #[test]
+    fn phase6_4rank_mpi_cht_heatsink_energy_balance_and_interface_temperature() {
+        // 1. Verify 8-layer prism boundary-layer extrusion from `fieldcraft-mesh::prism`.
+        let mut wall_pts = Vec::new();
+        for iz in 0..3 {
+            for ix in 0..5 {
+                wall_pts.push([ix as f64 * 0.025, 0.01, iz as f64 * 0.01]);
+            }
+        }
+        let mut wall_tris = Vec::new();
+        for iz in 0..2 {
+            for ix in 0..4 {
+                let v00 = (iz * 5 + ix) as u32;
+                let v10 = v00 + 1;
+                let v01 = v00 + 5;
+                let v11 = v01 + 1;
+                wall_tris.push([v00, v10, v11]);
+                wall_tris.push([v00, v11, v01]);
+            }
+        }
+        let prism_bl = fieldcraft_mesh::prism::extrude_prism_layers(
+            &wall_pts,
+            &wall_tris,
+            fieldcraft_mesh::prism::PrismLayerOptions {
+                num_layers: 8,
+                first_layer_height: 2.0e-4,
+                growth_ratio: 1.2,
+                max_total_thickness: None,
+                inward: false,
+            },
+        )
+        .expect("8-layer prism extrusion");
+        assert_eq!(prism_bl.num_layers, 8);
+        assert_eq!(prism_bl.prisms.len(), 8 * wall_tris.len());
+
+        // 2. Build conforming coupled solid/fluid heatsink meshes:
+        //    - Solid aluminum plate: x in [0, L=0.10], y in [0, h_s=0.01], z in [0, W=0.02] (20 x 4 x 2)
+        //    - Fluid channel above:  x in [0, L=0.10], y in [h_s=0.01, h_s+h_f=0.03], z in [0, W=0.02] (20 x 8 x 2)
+        //    Both share exact 20 x 2 = 40 matched quad faces along y = 0.01 (`solid_to_fluid` <-> `fluid_to_solid`).
+        let lx = 0.10_f64;
+        let h_solid = 0.01_f64;
+        let h_fluid = 0.02_f64;
+        let wz = 0.02_f64;
+        let nx = 20usize;
+        let ny_s = 4usize;
+        let ny_f = 8usize;
+        let nz = 2usize;
+
+        let build_block = |y0: f64, y1: f64, ny: usize, bot_p: &str, top_p: &str, left_p: &str, right_p: &str| -> VolumeMesh {
+            let mut nodes: BTreeMap<u32, [f64; 3]> = BTreeMap::new();
+            let mut g = vec![vec![vec![0u32; nz + 1]; ny + 1]; nx + 1];
+            let mut nid = 1u32;
+            for ix in 0..=nx {
+                let x = lx * (ix as f64) / (nx as f64);
+                for iy in 0..=ny {
+                    let y = y0 + (y1 - y0) * (iy as f64) / (ny as f64);
+                    for iz in 0..=nz {
+                        let z = wz * (iz as f64) / (nz as f64);
+                        nodes.insert(nid, [x, y, z]);
+                        g[ix][iy][iz] = nid;
+                        nid += 1;
+                    }
+                }
+            }
+            let mut elements = BTreeMap::new();
+            let mut boundary_faces = Vec::new();
+            let mut eid = 1u32;
+            for ix in 0..nx {
+                for iy in 0..ny {
+                    for iz in 0..nz {
+                        let en = vec![
+                            g[ix][iy][iz],
+                            g[ix + 1][iy][iz],
+                            g[ix + 1][iy + 1][iz],
+                            g[ix][iy + 1][iz],
+                            g[ix][iy][iz + 1],
+                            g[ix + 1][iy][iz + 1],
+                            g[ix + 1][iy + 1][iz + 1],
+                            g[ix][iy + 1][iz + 1],
+                        ];
+                        elements.insert(eid, Element { kind: ElementKind::Hex8, nodes: en });
+                        if iz == 0 {
+                            boundary_faces.push(TaggedBoundaryFace {
+                                element_id: eid,
+                                local_face: 1,
+                                brep_tag: "Front".to_string(),
+                                patch_name: "frontAndBack".to_string(),
+                                patch_type: Some("symmetry".to_string()),
+                            });
+                        }
+                        if iz == nz - 1 {
+                            boundary_faces.push(TaggedBoundaryFace {
+                                element_id: eid,
+                                local_face: 2,
+                                brep_tag: "Back".to_string(),
+                                patch_name: "frontAndBack".to_string(),
+                                patch_type: Some("symmetry".to_string()),
+                            });
+                        }
+                        if iy == 0 {
+                            boundary_faces.push(TaggedBoundaryFace {
+                                element_id: eid,
+                                local_face: 3,
+                                brep_tag: format!("BRep_{bot_p}"),
+                                patch_name: bot_p.to_string(),
+                                patch_type: None,
+                            });
+                        }
+                        if ix == nx - 1 {
+                            boundary_faces.push(TaggedBoundaryFace {
+                                element_id: eid,
+                                local_face: 4,
+                                brep_tag: format!("BRep_{right_p}"),
+                                patch_name: right_p.to_string(),
+                                patch_type: None,
+                            });
+                        }
+                        if iy == ny - 1 {
+                            boundary_faces.push(TaggedBoundaryFace {
+                                element_id: eid,
+                                local_face: 5,
+                                brep_tag: format!("BRep_{top_p}"),
+                                patch_name: top_p.to_string(),
+                                patch_type: None,
+                            });
+                        }
+                        if ix == 0 {
+                            boundary_faces.push(TaggedBoundaryFace {
+                                element_id: eid,
+                                local_face: 6,
+                                brep_tag: format!("BRep_{left_p}"),
+                                patch_name: left_p.to_string(),
+                                patch_type: None,
+                            });
+                        }
+                        eid += 1;
+                    }
+                }
+            }
+            VolumeMesh { nodes, elements, boundary_faces, element_sets: BTreeMap::new(), node_sets: BTreeMap::new() }
+        };
+
+        let solid_mesh = build_block(0.0, h_solid, ny_s, "heatSource", "solid_to_fluid", "solidSides", "solidSides");
+        let fluid_mesh = build_block(h_solid, h_solid + h_fluid, ny_f, "fluid_to_solid", "top", "inlet", "outlet");
+
+        let cfg = cht::ChtHeatsinkConfig {
+            mpi_ranks: 4,
+            inlet_velocity: [0.5, 0.0, 0.0],
+            inlet_temperature: 300.0,
+            fluid_rho: 1.2,
+            fluid_cp: 1005.0,
+            fluid_mu: 1.8e-5,
+            fluid_pr: 0.71,
+            solid_rho: 2700.0,
+            solid_cp: 900.0,
+            solid_kappa: 200.0,
+            base_heat_flux: 2500.0,
+            end_time: 2000.0,
+            delta_t: 1.0,
+            write_interval: 2000.0,
+        };
+
+        let toolchain = fieldcraft_solver_api::discover_openfoam(None).expect("OpenFOAM required");
+        let run_dir = temp_dir("phase6_cht_mpi4");
+        let (job, _fpoly, _spoly) =
+            cht::prepare_cht_heatsink_case(&toolchain, &run_dir, &fluid_mesh, &solid_mesh, &cfg).expect("prepare CHT heatsink case");
+
+        assert_eq!(job.mpi_ranks, Some(4));
+        assert!(run_dir.join("constant/regionProperties").is_file());
+        assert!(run_dir.join("system/decomposeParDict").is_file());
+
+        let (tx, _rx) = TelemetryChannel::unbounded().split();
+        let ds =
+            cht::run_cht_heatsink_mpi(&toolchain, &job, fluid_mesh.elements.len(), solid_mesh.elements.len(), &tx, Arc::new(AtomicBool::new(false)))
+                .expect("4-rank MPI CHT solve failed");
+
+        let fluid_reg = ds.regions.get("fluid").expect("fluid region dataset");
+        let solid_reg = ds.regions.get("solid").expect("solid region dataset");
+        let t_fluid = fluid_reg.cell_scalars.get("T").expect("fluid T");
+        let u_fluid = fluid_reg.cell_vectors.get("U").expect("fluid U");
+        let t_solid = solid_reg.cell_scalars.get("T").expect("solid T");
+        assert_eq!(t_fluid.len(), nx * ny_f * nz);
+        assert_eq!(t_solid.len(), nx * ny_s * nz);
+
+        // Compute mass-flow-weighted outlet bulk temperature on the last X column (ix = nx - 1):
+        let dy_f = h_fluid / (ny_f as f64);
+        let dz_f = wz / (nz as f64);
+        let cell_area = dy_f * dz_f;
+        let mut mdot_out = 0.0_f64;
+        let mut enthalpy_out = 0.0_f64;
+        for iy in 0..ny_f {
+            for iz in 0..nz {
+                let c_idx = (nx - 1) * (ny_f * nz) + iy * nz + iz;
+                let ux = u_fluid[c_idx][0];
+                let temp = t_fluid[c_idx];
+                let dm = cfg.fluid_rho * ux * cell_area;
+                mdot_out += dm;
+                enthalpy_out += dm * cfg.fluid_cp * (temp - cfg.inlet_temperature);
+            }
+        }
+        let q_in = cfg.base_heat_flux * lx * wz;
+        let rel_err = ((enthalpy_out - q_in).abs()) / q_in;
+
+        // Interface temperature continuity across fluid_to_solid <-> solid_to_fluid:
+        let t_if_fluid_vec = fluid_reg.boundary_scalars.get("T").and_then(|b| b.get("fluid_to_solid")).expect("fluid_to_solid T boundary");
+        let t_if_solid_vec = solid_reg.boundary_scalars.get("T").and_then(|b| b.get("solid_to_fluid")).expect("solid_to_fluid T boundary");
+        let mean_t_if_f = t_if_fluid_vec.iter().sum::<f64>() / (t_if_fluid_vec.len() as f64);
+        let mean_t_if_s = t_if_solid_vec.iter().sum::<f64>() / (t_if_solid_vec.len() as f64);
+
+        eprintln!(
+            "Phase 6 CHT (4-rank MPI): Q_in = {q_in:.4} W, Q_out = {enthalpy_out:.4} W, mdot = {mdot_out:.5} kg/s, energy balance err = {:.3}%, T_if_fluid = {mean_t_if_f:.2} K, T_if_solid = {mean_t_if_s:.2} K",
+            rel_err * 100.0
         );
+        assert!(rel_err < 0.005, "CHT energy balance error {:.3}% exceeded 0.5% (Q_in={q_in:.4} W, Q_out={enthalpy_out:.4} W)", rel_err * 100.0);
+        assert!(
+            (mean_t_if_f - mean_t_if_s).abs() < 0.1,
+            "solid/fluid interface temperature mismatch: fluid={mean_t_if_f:.2} K vs solid={mean_t_if_s:.2} K"
+        );
+        assert!(mean_t_if_s > cfg.inlet_temperature + 1.0, "heatsink must heat up above T_in");
 
         let _ = std::fs::remove_dir_all(&run_dir);
     }

@@ -5,10 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::Path;
 
-use fieldcraft_model::{
-    BoundaryCondition, Directional, Distribution, Elastic, Load, Material, Model, Plastic, Procedure, SectionKind,
-    Step, Target,
-};
+use fieldcraft_model::{BoundaryCondition, Directional, Distribution, Elastic, Load, Material, Model, Plastic, Procedure, SectionKind, Step, Target};
 use fieldcraft_solver_api::{SimulationCase, SolverError, sanitize_identifier};
 
 use crate::element_map::{CalculixElementType, CalculixMesh};
@@ -24,14 +21,9 @@ pub struct CalculixDeck {
 impl CalculixDeck {
     /// Materialize `mesh.inc`, `materials.inc`, and `job.inp` inside `run_dir`.
     pub fn write_to_dir(&self, run_dir: &Path) -> Result<(), SolverError> {
-        for (name, content) in [
-            ("mesh.inc", &self.mesh_inc),
-            ("materials.inc", &self.materials_inc),
-            ("job.inp", &self.job_inp),
-        ] {
+        for (name, content) in [("mesh.inc", &self.mesh_inc), ("materials.inc", &self.materials_inc), ("job.inp", &self.job_inp)] {
             let path = run_dir.join(name);
-            std::fs::write(&path, content)
-                .map_err(|e| SolverError::io(path.display().to_string(), e))?;
+            std::fs::write(&path, content).map_err(|e| SolverError::io(path.display().to_string(), e))?;
         }
         Ok(())
     }
@@ -40,23 +32,16 @@ impl CalculixDeck {
 /// Serialize `case` and its promoted [`CalculixMesh`] into deterministic `mesh.inc`,
 /// `materials.inc`, and `job.inp` strings.
 pub fn build_deck(case: &SimulationCase, mesh: &CalculixMesh) -> Result<CalculixDeck, SolverError> {
-    let step = case
-        .model
-        .step(&case.step_name)
-        .ok_or_else(|| SolverError::MeshConversion {
-            entity: case.step_name.clone(),
-            details: format!("step '{}' does not exist in model", case.step_name),
-        })?;
+    let step = case.model.step(&case.step_name).ok_or_else(|| SolverError::MeshConversion {
+        entity: case.step_name.clone(),
+        details: format!("step '{}' does not exist in model", case.step_name),
+    })?;
 
     let mesh_inc = serialize_mesh_inc(case, mesh);
     let materials_inc = serialize_materials_inc(&case.model, mesh)?;
     let job_inp = serialize_job_inp(case, step, mesh)?;
 
-    Ok(CalculixDeck {
-        mesh_inc,
-        materials_inc,
-        job_inp,
-    })
+    Ok(CalculixDeck { mesh_inc, materials_inc, job_inp })
 }
 
 fn serialize_mesh_inc(case: &SimulationCase, mesh: &CalculixMesh) -> String {
@@ -65,11 +50,8 @@ fn serialize_mesh_inc(case: &SimulationCase, mesh: &CalculixMesh) -> String {
     let _ = writeln!(out, "** FieldCraft Generated Mesh Include (mesh.inc)");
     let _ = writeln!(out, "** Case: {} | Nodes: {} | Elements: {}", case.name, mesh.nodes.len(), mesh.elements.len());
     if mesh.blended_midnodes > 0 {
-        let _ = writeln!(
-            out,
-            "** Note: {} curved mid-side node(s) blended toward straight midpoints to maintain J_min >= 0.2",
-            mesh.blended_midnodes
-        );
+        let _ =
+            writeln!(out, "** Note: {} curved mid-side node(s) blended toward straight midpoints to maintain J_min >= 0.2", mesh.blended_midnodes);
     }
     let _ = writeln!(out, "** Units: SI (m, kg, s, N, Pa, K)");
     let _ = writeln!(out, "** ============================================================================");
@@ -123,13 +105,7 @@ fn serialize_mesh_inc(case: &SimulationCase, mesh: &CalculixMesh) -> String {
     // Named surfaces mapped back to SolidCraft B-rep tags.
     for surf in &mesh.surfaces {
         let safe = sanitize_identifier(&surf.name);
-        let _ = writeln!(
-            out,
-            "** Surface: {} (BRep Tag {}, {} faces)",
-            surf.name,
-            surf.brep_tag,
-            surf.faces.len()
-        );
+        let _ = writeln!(out, "** Surface: {} (BRep Tag {}, {} faces)", surf.name, surf.brep_tag, surf.faces.len());
         let _ = writeln!(out, "*SURFACE, NAME={safe}, TYPE=ELEMENT");
         for f in &surf.faces {
             let _ = writeln!(out, "{}, {}", f.element_id, f.face_key);
@@ -196,16 +172,8 @@ fn serialize_materials_inc(model: &Model, mesh: &CalculixMesh) -> Result<String,
         match &sec.kind {
             SectionKind::Solid {} => {
                 let safe_mat = sanitize_identifier(&sec.material);
-                let safe_elset = if mesh.element_sets.contains_key(&sec.set) {
-                    sanitize_identifier(&sec.set)
-                } else {
-                    "EALL".to_string()
-                };
-                let _ = writeln!(
-                    out,
-                    "** Section: {sec_name} (Set '{}', Material '{}')",
-                    sec.set, sec.material
-                );
+                let safe_elset = if mesh.element_sets.contains_key(&sec.set) { sanitize_identifier(&sec.set) } else { "EALL".to_string() };
+                let _ = writeln!(out, "** Section: {sec_name} (Set '{}', Material '{}')", sec.set, sec.material);
                 let _ = writeln!(out, "*SOLID SECTION, ELSET={safe_elset}, MATERIAL={safe_mat}");
                 let _ = writeln!(out);
             }
@@ -251,11 +219,7 @@ fn write_material_block(out: &mut String, name: &str, mat: &Material) -> Result<
 
     if let Some(plastic) = &mat.plastic {
         match plastic {
-            Plastic::Bilinear {
-                yield_stress,
-                hardening_modulus,
-                ..
-            } => {
+            Plastic::Bilinear { yield_stress, hardening_modulus, .. } => {
                 let _ = writeln!(out, "*PLASTIC");
                 let _ = writeln!(out, "{yield_stress:.12e}, 0.0");
                 if *hardening_modulus > 0.0 {
@@ -302,11 +266,7 @@ fn write_material_block(out: &mut String, name: &str, mat: &Material) -> Result<
                     let _ = writeln!(out, "{v:.12e}");
                 }
                 Directional::Orthotropic([ax, ay, az]) => {
-                    let _ = writeln!(
-                        out,
-                        "*EXPANSION, TYPE=ORTHO, ZERO={:.12e}",
-                        thermal.reference_temperature
-                    );
+                    let _ = writeln!(out, "*EXPANSION, TYPE=ORTHO, ZERO={:.12e}", thermal.reference_temperature);
                     let _ = writeln!(out, "{ax:.12e}, {ay:.12e}, {az:.12e}");
                 }
             }
@@ -316,11 +276,7 @@ fn write_material_block(out: &mut String, name: &str, mat: &Material) -> Result<
     Ok(())
 }
 
-fn serialize_job_inp(
-    case: &SimulationCase,
-    step: &Step,
-    mesh: &CalculixMesh,
-) -> Result<String, SolverError> {
+fn serialize_job_inp(case: &SimulationCase, step: &Step, mesh: &CalculixMesh) -> Result<String, SolverError> {
     let mut out = String::new();
     let _ = writeln!(out, "*HEADING");
     let _ = writeln!(out, "FieldCraft CalculiX Job: {} (Step: {})", case.name, step.name);
@@ -329,10 +285,7 @@ fn serialize_job_inp(
     let _ = writeln!(out, "*INCLUDE, INPUT=materials.inc");
     let _ = writeln!(out);
 
-    let is_thermal_or_coupled = matches!(
-        step.procedure,
-        Procedure::HeatTransfer { .. } | Procedure::CoupledTemperatureDisplacement {}
-    );
+    let is_thermal_or_coupled = matches!(step.procedure, Procedure::HeatTransfer { .. } | Procedure::CoupledTemperatureDisplacement {});
     if is_thermal_or_coupled {
         // Emit initial temperature if any initial temperature field or thermal reference temperature exists.
         if let Some(t_init) = find_initial_temperature(&case.model) {
@@ -351,11 +304,7 @@ fn serialize_job_inp(
                 let _ = writeln!(out, "*STEP, INC={}", nl.max_increments);
             }
             let _ = writeln!(out, "*STATIC");
-            let _ = writeln!(
-                out,
-                "{:.6e}, 1.0, {:.6e}, {:.6e}",
-                nl.initial_increment, nl.min_increment, nl.max_increment
-            );
+            let _ = writeln!(out, "{:.6e}, 1.0, {:.6e}, {:.6e}", nl.initial_increment, nl.min_increment, nl.max_increment);
         }
         Procedure::Static {} => {
             let _ = writeln!(out, "*STEP");
@@ -457,23 +406,16 @@ fn find_initial_temperature(model: &Model) -> Option<f64> {
     None
 }
 
-fn write_boundary_conditions(
-    out: &mut String,
-    model: &Model,
-    step: &Step,
-    mesh: &CalculixMesh,
-) -> Result<(), SolverError> {
+fn write_boundary_conditions(out: &mut String, model: &Model, step: &Step, mesh: &CalculixMesh) -> Result<(), SolverError> {
     if step.boundary_conditions.is_empty() {
         return Ok(());
     }
     let mut lines: Vec<String> = Vec::new();
     for bc_name in &step.boundary_conditions {
-        let bc = model
-            .boundary_condition(bc_name)
-            .ok_or_else(|| SolverError::MeshConversion {
-                entity: bc_name.clone(),
-                details: format!("boundary condition '{bc_name}' referenced by step '{}' was not found", step.name),
-            })?;
+        let bc = model.boundary_condition(bc_name).ok_or_else(|| SolverError::MeshConversion {
+            entity: bc_name.clone(),
+            details: format!("boundary condition '{bc_name}' referenced by step '{}' was not found", step.name),
+        })?;
         let target_set = match bc.target() {
             Target::Set(s) => s,
             Target::ReferencePoint(rp) => {
@@ -530,12 +472,7 @@ fn write_boundary_conditions(
     Ok(())
 }
 
-fn write_loads(
-    out: &mut String,
-    model: &Model,
-    step: &Step,
-    mesh: &CalculixMesh,
-) -> Result<(), SolverError> {
+fn write_loads(out: &mut String, model: &Model, step: &Step, mesh: &CalculixMesh) -> Result<(), SolverError> {
     if step.loads.is_empty() {
         return Ok(());
     }
@@ -554,11 +491,7 @@ fn write_loads(
         })?;
 
         match load {
-            Load::Force {
-                target,
-                vector,
-                distribution,
-            } => {
+            Load::Force { target, vector, distribution } => {
                 let set_name = match target {
                     Target::Set(s) => s,
                     Target::ReferencePoint(rp) => {
@@ -585,13 +518,9 @@ fn write_loads(
                 }
             }
             Load::Pressure { set, magnitude } => {
-                let matched_surface = resolve_surface_name(set, &surface_names, mesh).ok_or_else(|| {
-                    SolverError::MeshConversion {
-                        entity: set.clone(),
-                        details: format!(
-                            "pressure load '{load_name}' targets set '{set}', which has no tagged *SURFACE faces"
-                        ),
-                    }
+                let matched_surface = resolve_surface_name(set, &surface_names, mesh).ok_or_else(|| SolverError::MeshConversion {
+                    entity: set.clone(),
+                    details: format!("pressure load '{load_name}' targets set '{set}', which has no tagged *SURFACE faces"),
                 })?;
                 let safe_surf = sanitize_identifier(&matched_surface);
                 dsload_lines.push(format!("** Load: {load_name} (Pressure on '{set}')"));
@@ -614,26 +543,18 @@ fn write_loads(
                 }
             }
             Load::Convection { set, film, sink } => {
-                let matched_surface = resolve_surface_name(set, &surface_names, mesh).ok_or_else(|| {
-                    SolverError::MeshConversion {
-                        entity: set.clone(),
-                        details: format!(
-                            "convection load '{load_name}' targets set '{set}', which has no tagged *SURFACE faces"
-                        ),
-                    }
+                let matched_surface = resolve_surface_name(set, &surface_names, mesh).ok_or_else(|| SolverError::MeshConversion {
+                    entity: set.clone(),
+                    details: format!("convection load '{load_name}' targets set '{set}', which has no tagged *SURFACE faces"),
                 })?;
                 let safe_surf = sanitize_identifier(&matched_surface);
                 film_lines.push(format!("** Load: {load_name} (Convection on '{set}')"));
                 film_lines.push(format!("{safe_surf}, F, {sink:.12e}, {film:.12e}"));
             }
             Load::SurfaceFlux { set, flux } => {
-                let matched_surface = resolve_surface_name(set, &surface_names, mesh).ok_or_else(|| {
-                    SolverError::MeshConversion {
-                        entity: set.clone(),
-                        details: format!(
-                            "surface heat flux '{load_name}' targets set '{set}', which has no tagged *SURFACE faces"
-                        ),
-                    }
+                let matched_surface = resolve_surface_name(set, &surface_names, mesh).ok_or_else(|| SolverError::MeshConversion {
+                    entity: set.clone(),
+                    details: format!("surface heat flux '{load_name}' targets set '{set}', which has no tagged *SURFACE faces"),
                 })?;
                 let safe_surf = sanitize_identifier(&matched_surface);
                 dflux_lines.push(format!("** Load: {load_name} (Surface flux on '{set}')"));
@@ -695,8 +616,5 @@ fn resolve_surface_name(set: &str, surface_names: &BTreeSet<&str>, mesh: &Calcul
     if surface_names.contains(sanitized.as_str()) {
         return Some(sanitized);
     }
-    mesh.surfaces
-        .iter()
-        .find(|s| s.brep_tag == set || s.name.eq_ignore_ascii_case(set))
-        .map(|s| s.name.clone())
+    mesh.surfaces.iter().find(|s| s.brep_tag == set || s.name.eq_ignore_ascii_case(set)).map(|s| s.name.clone())
 }

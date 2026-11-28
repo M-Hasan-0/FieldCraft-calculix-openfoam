@@ -132,11 +132,7 @@ fn sub3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
 }
 
 fn cross3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
 fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -144,19 +140,11 @@ fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 
 fn midpoint3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        0.5 * (a[0] + b[0]),
-        0.5 * (a[1] + b[1]),
-        0.5 * (a[2] + b[2]),
-    ]
+    [0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1]), 0.5 * (a[2] + b[2])]
 }
 
 fn lerp3(a: [f64; 3], b: [f64; 3], t: f64) -> [f64; 3] {
-    [
-        a[0] + t * (b[0] - a[0]),
-        a[1] + t * (b[1] - a[1]),
-        a[2] + t * (b[2] - a[2]),
-    ]
+    [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), a[2] + t * (b[2] - a[2])]
 }
 
 fn dist_sq3(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -182,42 +170,9 @@ pub fn tet4_det_jacobian(p: &[[f64; 3]; 4]) -> f64 {
 pub fn c3d10_det_jacobian_at(coords: &[[f64; 3]; 10], r: f64, s: f64, t: f64) -> f64 {
     let u = 1.0 - r - s - t;
 
-    let dndr: [f64; 10] = [
-        1.0 - 4.0 * u,
-        4.0 * r - 1.0,
-        0.0,
-        0.0,
-        4.0 * (u - r),
-        4.0 * s,
-        -4.0 * s,
-        -4.0 * t,
-        4.0 * t,
-        0.0,
-    ];
-    let dnds: [f64; 10] = [
-        1.0 - 4.0 * u,
-        0.0,
-        4.0 * s - 1.0,
-        0.0,
-        -4.0 * r,
-        4.0 * r,
-        4.0 * (u - s),
-        -4.0 * t,
-        0.0,
-        4.0 * t,
-    ];
-    let dndt: [f64; 10] = [
-        1.0 - 4.0 * u,
-        0.0,
-        0.0,
-        4.0 * t - 1.0,
-        -4.0 * r,
-        0.0,
-        -4.0 * s,
-        4.0 * (u - t),
-        4.0 * r,
-        4.0 * s,
-    ];
+    let dndr: [f64; 10] = [1.0 - 4.0 * u, 4.0 * r - 1.0, 0.0, 0.0, 4.0 * (u - r), 4.0 * s, -4.0 * s, -4.0 * t, 4.0 * t, 0.0];
+    let dnds: [f64; 10] = [1.0 - 4.0 * u, 0.0, 4.0 * s - 1.0, 0.0, -4.0 * r, 4.0 * r, 4.0 * (u - s), -4.0 * t, 0.0, 4.0 * t];
+    let dndt: [f64; 10] = [1.0 - 4.0 * u, 0.0, 0.0, 4.0 * t - 1.0, -4.0 * r, 0.0, -4.0 * s, 4.0 * (u - t), 4.0 * r, 4.0 * s];
 
     let mut dxdr = [0.0; 3];
     let mut dxds = [0.0; 3];
@@ -320,11 +275,7 @@ pub fn surface_face_key(elem_type: CalculixElementType, local_face: u8) -> Resul
 }
 
 /// Find the Abaqus/CalculiX local face key (`S1`–`S6`) of `elem` whose corner vertices match `face_corners`.
-pub fn match_local_face_key(
-    elem_type: CalculixElementType,
-    elem_nodes: &[u32],
-    face_corners: &[u32],
-) -> Option<&'static str> {
+pub fn match_local_face_key(elem_type: CalculixElementType, elem_nodes: &[u32], face_corners: &[u32]) -> Option<&'static str> {
     let mut query: Vec<u32> = face_corners.to_vec();
     query.sort_unstable();
     match elem_type {
@@ -334,11 +285,7 @@ pub fn match_local_face_key(
             }
             const KEYS: [&str; 4] = ["S1", "S2", "S3", "S4"];
             for (idx, corners) in TET_FACE_CORNERS.iter().enumerate() {
-                let mut f = [
-                    elem_nodes[corners[0]],
-                    elem_nodes[corners[1]],
-                    elem_nodes[corners[2]],
-                ];
+                let mut f = [elem_nodes[corners[0]], elem_nodes[corners[1]], elem_nodes[corners[2]]];
                 f.sort_unstable();
                 if f.as_slice() == query.as_slice() {
                     return Some(KEYS[idx]);
@@ -352,12 +299,7 @@ pub fn match_local_face_key(
             }
             const KEYS: [&str; 6] = ["S1", "S2", "S3", "S4", "S5", "S6"];
             for (idx, corners) in HEX_FACE_CORNERS.iter().enumerate() {
-                let mut f = [
-                    elem_nodes[corners[0]],
-                    elem_nodes[corners[1]],
-                    elem_nodes[corners[2]],
-                    elem_nodes[corners[3]],
-                ];
+                let mut f = [elem_nodes[corners[0]], elem_nodes[corners[1]], elem_nodes[corners[2]], elem_nodes[corners[3]]];
                 f.sort_unstable();
                 if f.as_slice() == query.as_slice() {
                     return Some(KEYS[idx]);
@@ -413,15 +355,10 @@ pub fn promote_and_map_mesh(
     let mut orig_to_ccx_node: BTreeMap<u32, u32> = BTreeMap::new();
     for (&orig_id, &xyz) in &mesh.nodes {
         if !xyz.iter().all(|v| v.is_finite()) {
-            return Err(SolverError::MeshConversion {
-                entity: format!("node {orig_id}"),
-                details: format!("non-finite coordinates {xyz:?}"),
-            });
+            return Err(SolverError::MeshConversion { entity: format!("node {orig_id}"), details: format!("non-finite coordinates {xyz:?}") });
         }
-        let ccx_id = u32::try_from(nodes.len() + 1).map_err(|_| SolverError::MeshConversion {
-            entity: format!("node {orig_id}"),
-            details: "node count overflowed u32".to_string(),
-        })?;
+        let ccx_id = u32::try_from(nodes.len() + 1)
+            .map_err(|_| SolverError::MeshConversion { entity: format!("node {orig_id}"), details: "node count overflowed u32".to_string() })?;
         nodes.push(xyz);
         orig_to_ccx_node.insert(orig_id, ccx_id);
     }
@@ -432,14 +369,17 @@ pub fn promote_and_map_mesh(
     for bf in &mesh.boundary_faces {
         if let Some(elem) = mesh.elements.get(&bf.element_id) {
             let faces = elem.kind.faces();
-            if let Some(face_local) = usize::from(bf.local_face)
-                .checked_sub(1)
-                .and_then(|i| faces.get(i))
-            {
+            if let Some(face_local) = usize::from(bf.local_face).checked_sub(1).and_then(|i| faces.get(i)) {
                 let corner_count = match elem.kind {
                     ElementKind::Tet4 | ElementKind::Tet10 => 3,
                     ElementKind::Hex8 | ElementKind::Hex20 => 4,
-                    ElementKind::Wedge6 => if bf.local_face <= 2 { 3 } else { 4 },
+                    ElementKind::Wedge6 => {
+                        if bf.local_face <= 2 {
+                            3
+                        } else {
+                            4
+                        }
+                    }
                     _ => face_local.len(),
                 };
                 let n = corner_count.min(face_local.len());
@@ -521,10 +461,7 @@ pub fn promote_and_map_mesh(
                             let pb = nodes[(key.1 - 1) as usize];
                             let straight = midpoint3(pa, pb);
                             let projected_opt = projection.and_then(|proj| {
-                                boundary_edge_tags.get(&key).and_then(|tags| {
-                                    tags.iter()
-                                        .find_map(|tag| proj.project_edge_midpoint(tag, pa, pb))
-                                })
+                                boundary_edge_tags.get(&key).and_then(|tags| tags.iter().find_map(|tag| proj.project_edge_midpoint(tag, pa, pb)))
                             });
                             let (projected, was_curved) = match projected_opt {
                                 Some(q) if q.iter().all(|v| v.is_finite()) => {
@@ -538,34 +475,15 @@ pub fn promote_and_map_mesh(
                                 details: "node count overflowed u32 during C3D10 promotion".to_string(),
                             })?;
                             nodes.push(projected);
-                            mid_nodes.insert(
-                                key,
-                                MidNodeRecord {
-                                    ccx_id: id,
-                                    straight,
-                                    projected,
-                                    blend_alpha: 1.0,
-                                    was_curved,
-                                },
-                            );
+                            mid_nodes.insert(key, MidNodeRecord { ccx_id: id, straight, projected, blend_alpha: 1.0, was_curved });
                             id
                         };
                         c3d10_nodes.push(mid_id);
                     }
                     promoted_tet_indices.push(elements.len());
-                    elements.push(CalculixElement {
-                        id: ccx_eid,
-                        orig_id: orig_eid,
-                        elem_type: CalculixElementType::C3D10,
-                        nodes: c3d10_nodes,
-                    });
+                    elements.push(CalculixElement { id: ccx_eid, orig_id: orig_eid, elem_type: CalculixElementType::C3D10, nodes: c3d10_nodes });
                 } else {
-                    elements.push(CalculixElement {
-                        id: ccx_eid,
-                        orig_id: orig_eid,
-                        elem_type: CalculixElementType::C3D4,
-                        nodes: corners.to_vec(),
-                    });
+                    elements.push(CalculixElement { id: ccx_eid, orig_id: orig_eid, elem_type: CalculixElementType::C3D4, nodes: corners.to_vec() });
                 }
             }
             ElementKind::Tet10 => {
@@ -583,12 +501,7 @@ pub fn promote_and_map_mesh(
                         details: format!("nonpositive Jacobian determinant on Tet10 (J_min = {j_min:.6})"),
                     });
                 }
-                elements.push(CalculixElement {
-                    id: ccx_eid,
-                    orig_id: orig_eid,
-                    elem_type: CalculixElementType::C3D10,
-                    nodes: mapped_nodes,
-                });
+                elements.push(CalculixElement { id: ccx_eid, orig_id: orig_eid, elem_type: CalculixElementType::C3D10, nodes: mapped_nodes });
             }
             ElementKind::Hex8 => {
                 if mapped_nodes.len() != 8 {
@@ -597,12 +510,7 @@ pub fn promote_and_map_mesh(
                         details: format!("Hex8 expected 8 nodes, found {}", mapped_nodes.len()),
                     });
                 }
-                elements.push(CalculixElement {
-                    id: ccx_eid,
-                    orig_id: orig_eid,
-                    elem_type: CalculixElementType::C3D8I,
-                    nodes: mapped_nodes,
-                });
+                elements.push(CalculixElement { id: ccx_eid, orig_id: orig_eid, elem_type: CalculixElementType::C3D8I, nodes: mapped_nodes });
             }
             ElementKind::Hex20 => {
                 if mapped_nodes.len() != 20 {
@@ -611,12 +519,7 @@ pub fn promote_and_map_mesh(
                         details: format!("Hex20 expected 20 nodes, found {}", mapped_nodes.len()),
                     });
                 }
-                elements.push(CalculixElement {
-                    id: ccx_eid,
-                    orig_id: orig_eid,
-                    elem_type: CalculixElementType::C3D20R,
-                    nodes: mapped_nodes,
-                });
+                elements.push(CalculixElement { id: ccx_eid, orig_id: orig_eid, elem_type: CalculixElementType::C3D20R, nodes: mapped_nodes });
             }
             ElementKind::Wedge6 => {
                 if mapped_nodes.len() != 6 {
@@ -625,12 +528,7 @@ pub fn promote_and_map_mesh(
                         details: format!("Wedge6 expected 6 nodes, found {}", mapped_nodes.len()),
                     });
                 }
-                elements.push(CalculixElement {
-                    id: ccx_eid,
-                    orig_id: orig_eid,
-                    elem_type: CalculixElementType::C3D6,
-                    nodes: mapped_nodes,
-                });
+                elements.push(CalculixElement { id: ccx_eid, orig_id: orig_eid, elem_type: CalculixElementType::C3D6, nodes: mapped_nodes });
             }
             other => {
                 return Err(SolverError::MeshConversion {
@@ -658,9 +556,7 @@ pub fn promote_and_map_mesh(
             let j_min = c3d10_min_scaled_jacobian(&coords);
             let needs_blend = j_min < JACOBIAN_TRIGGER_MIN
                 || (j_min < JACOBIAN_TARGET_MIN
-                    && C3D10_EDGES.iter().any(|&(i, j)| {
-                        blended_keys.contains(&canonical_edge(elem.nodes[i], elem.nodes[j]))
-                    }));
+                    && C3D10_EDGES.iter().any(|&(i, j)| blended_keys.contains(&canonical_edge(elem.nodes[i], elem.nodes[j]))));
             if needs_blend {
                 for &(i, j) in &C3D10_EDGES {
                     let key = canonical_edge(elem.nodes[i], elem.nodes[j]);
@@ -694,9 +590,7 @@ pub fn promote_and_map_mesh(
         if !(j_min > 0.0) {
             return Err(SolverError::MeshConversion {
                 entity: format!("element {} (C3D10)", elem.orig_id),
-                details: format!(
-                    "inverted or degenerate curved C3D10 element after Jacobian blend-back (J_min = {j_min:.6})"
-                ),
+                details: format!("inverted or degenerate curved C3D10 element after Jacobian blend-back (J_min = {j_min:.6})"),
             });
         }
     }
@@ -740,16 +634,7 @@ pub fn promote_and_map_mesh(
     // 7. Resolve `*SURFACE` face keys grouped deterministically by patch name.
     let surfaces = build_surfaces(mesh, &elements, &orig_to_ccx_elem, &swapped_tets)?;
 
-    Ok(CalculixMesh {
-        nodes,
-        elements,
-        orig_to_ccx_node,
-        orig_to_ccx_elem,
-        node_sets,
-        element_sets,
-        surfaces,
-        blended_midnodes: blended_keys.len(),
-    })
+    Ok(CalculixMesh { nodes, elements, orig_to_ccx_node, orig_to_ccx_elem, node_sets, element_sets, surfaces, blended_midnodes: blended_keys.len() })
 }
 
 fn extract_c3d10_coords(nodes: &[[f64; 3]], elem_nodes: &[u32]) -> Result<[[f64; 3]; 10], SolverError> {
@@ -775,18 +660,14 @@ fn build_surfaces(
 ) -> Result<Vec<CalculixSurface>, SolverError> {
     let mut grouped: BTreeMap<String, (String, Vec<SurfaceFaceKey>)> = BTreeMap::new();
     for bf in &mesh.boundary_faces {
-        let ccx_eid = *orig_to_ccx_elem
-            .get(&bf.element_id)
-            .ok_or_else(|| SolverError::MeshConversion {
-                entity: bf.brep_tag.clone(),
-                details: format!("boundary face references missing parent element {}", bf.element_id),
-            })?;
-        let elem = elements
-            .get((ccx_eid - 1) as usize)
-            .ok_or_else(|| SolverError::MeshConversion {
-                entity: bf.brep_tag.clone(),
-                details: format!("internal element lookup failed for element {ccx_eid}"),
-            })?;
+        let ccx_eid = *orig_to_ccx_elem.get(&bf.element_id).ok_or_else(|| SolverError::MeshConversion {
+            entity: bf.brep_tag.clone(),
+            details: format!("boundary face references missing parent element {}", bf.element_id),
+        })?;
+        let elem = elements.get((ccx_eid - 1) as usize).ok_or_else(|| SolverError::MeshConversion {
+            entity: bf.brep_tag.clone(),
+            details: format!("internal element lookup failed for element {ccx_eid}"),
+        })?;
         // If corners 1 and 2 were swapped for Tet4 right-handedness, local face 2 (0-1-3) and
         // local face 4 (0-3-2) swap roles while faces 1 (0-1-2) and 3 (1-2-3) keep their sets.
         let adjusted_face = if swapped_tets.contains(&bf.element_id) {
@@ -799,24 +680,15 @@ fn build_surfaces(
             bf.local_face
         };
         let face_key = surface_face_key(elem.elem_type, adjusted_face)?;
-        let entry = grouped
-            .entry(bf.patch_name.clone())
-            .or_insert_with(|| (bf.brep_tag.clone(), Vec::new()));
-        entry.1.push(SurfaceFaceKey {
-            element_id: ccx_eid,
-            face_key,
-        });
+        let entry = grouped.entry(bf.patch_name.clone()).or_insert_with(|| (bf.brep_tag.clone(), Vec::new()));
+        entry.1.push(SurfaceFaceKey { element_id: ccx_eid, face_key });
     }
 
     let mut surfaces = Vec::with_capacity(grouped.len());
     for (name, (brep_tag, mut faces)) in grouped {
         faces.sort_by(|a, b| a.element_id.cmp(&b.element_id).then_with(|| a.face_key.cmp(b.face_key)));
         faces.dedup();
-        surfaces.push(CalculixSurface {
-            name,
-            brep_tag,
-            faces,
-        });
+        surfaces.push(CalculixSurface { name, brep_tag, faces });
     }
     Ok(surfaces)
 }
@@ -837,14 +709,16 @@ pub fn tag_boundary_polygons(
             let corner_count = match elem.kind {
                 ElementKind::Tet4 | ElementKind::Tet10 => 3,
                 ElementKind::Hex8 | ElementKind::Hex20 => 4,
-                ElementKind::Wedge6 => if f_idx < 2 { 3 } else { 4 },
+                ElementKind::Wedge6 => {
+                    if f_idx < 2 {
+                        3
+                    } else {
+                        4
+                    }
+                }
                 _ => local.len(),
             };
-            let mut key: Vec<u32> = local
-                .iter()
-                .take(corner_count)
-                .filter_map(|&pos| elem.nodes.get(pos).copied())
-                .collect();
+            let mut key: Vec<u32> = local.iter().take(corner_count).filter_map(|&pos| elem.nodes.get(pos).copied()).collect();
             key.sort_unstable();
             let face_num = u8::try_from(f_idx + 1).unwrap_or(0);
             face_index.insert(key, (eid, face_num));
@@ -859,13 +733,7 @@ pub fn tag_boundary_polygons(
             entity: brep_tag.to_string(),
             details: format!("boundary polygon {poly:?} does not match any face of a parent volume element"),
         })?;
-        out.push(TaggedBoundaryFace {
-            element_id,
-            local_face,
-            brep_tag: brep_tag.to_string(),
-            patch_name: patch_name.to_string(),
-            patch_type: None,
-        });
+        out.push(TaggedBoundaryFace { element_id, local_face, brep_tag: brep_tag.to_string(), patch_name: patch_name.to_string(), patch_type: None });
     }
     Ok(out)
 }

@@ -43,10 +43,7 @@ impl ToolchainInfo {
                 }
             }
         }
-        Err(SolverError::ToolchainNotFound {
-            binary: tool.to_string(),
-            searched,
-        })
+        Err(SolverError::ToolchainNotFound { binary: tool.to_string(), searched })
     }
 }
 
@@ -83,12 +80,7 @@ pub fn parse_calculix_version(output: &str) -> String {
             }
         }
     }
-    output
-        .lines()
-        .map(str::trim)
-        .find(|l| !l.is_empty())
-        .unwrap_or("unknown")
-        .to_string()
+    output.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("unknown").to_string()
 }
 
 /// Probe explicit settings, `PATH`, standard Unix paths, and Conda/Homebrew prefixes for `ccx`.
@@ -128,32 +120,16 @@ pub fn discover_calculix(explicit_binary: Option<&Path>) -> Result<ToolchainInfo
             if let Ok(omp) = std::env::var("OMP_NUM_THREADS") {
                 env.insert("OMP_NUM_THREADS".to_string(), omp);
             }
-            return Ok(ToolchainInfo {
-                name: format!("CalculiX {version} (ccx)"),
-                binary: candidate,
-                version,
-                install_root: None,
-                env,
-            });
+            return Ok(ToolchainInfo { name: format!("CalculiX {version} (ccx)"), binary: candidate, version, install_root: None, env });
         }
     }
 
-    Err(SolverError::ToolchainNotFound {
-        binary: "ccx".to_string(),
-        searched,
-    })
+    Err(SolverError::ToolchainNotFound { binary: "ccx".to_string(), searched })
 }
 
 fn query_calculix_version(binary: &Path) -> Result<String, SolverError> {
-    let output = Command::new(binary)
-        .arg("-v")
-        .output()
-        .map_err(|e| SolverError::io(binary.display().to_string(), e))?;
-    let combined = format!(
-        "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
+    let output = Command::new(binary).arg("-v").output().map_err(|e| SolverError::io(binary.display().to_string(), e))?;
+    let combined = format!("{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
     Ok(parse_calculix_version(&combined))
 }
 
@@ -176,10 +152,7 @@ pub fn discover_openfoam(explicit_root: Option<&Path>) -> Result<ToolchainInfo, 
 
     // Standard OpenFOAM scan roots: /opt/openfoam*, /usr/lib/openfoam/openfoam*, $HOME/OpenFOAM/*
     let scan_parents: Vec<(PathBuf, Option<&str>)> = {
-        let mut v = vec![
-            (PathBuf::from("/opt"), Some("openfoam")),
-            (PathBuf::from("/usr/lib/openfoam"), Some("openfoam")),
-        ];
+        let mut v = vec![(PathBuf::from("/opt"), Some("openfoam")), (PathBuf::from("/usr/lib/openfoam"), Some("openfoam"))];
         if let Ok(home) = std::env::var("HOME") {
             v.push((PathBuf::from(home).join("OpenFOAM"), None));
         }
@@ -194,10 +167,7 @@ pub fn discover_openfoam(explicit_root: Option<&Path>) -> Result<ToolchainInfo, 
                 .filter(|p| {
                     p.is_dir()
                         && match prefix {
-                            Some(pre) => p
-                                .file_name()
-                                .and_then(|n| n.to_str())
-                                .is_some_and(|n| n.to_ascii_lowercase().starts_with(pre)),
+                            Some(pre) => p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.to_ascii_lowercase().starts_with(pre)),
                             None => true,
                         }
                 })
@@ -227,29 +197,14 @@ pub fn discover_openfoam(explicit_root: Option<&Path>) -> Result<ToolchainInfo, 
             .or_else(|| root.file_name().and_then(|n| n.to_str()).map(str::to_string))
             .unwrap_or_else(|| "unknown".to_string());
         let appbin = env.get("FOAM_APPBIN").map(PathBuf::from);
-        let simple_foam = appbin
-            .as_ref()
-            .map(|b| b.join("simpleFoam"))
-            .filter(|p| is_executable(p));
-        let check_mesh = appbin
-            .as_ref()
-            .map(|b| b.join("checkMesh"))
-            .filter(|p| is_executable(p));
+        let simple_foam = appbin.as_ref().map(|b| b.join("simpleFoam")).filter(|p| is_executable(p));
+        let check_mesh = appbin.as_ref().map(|b| b.join("checkMesh")).filter(|p| is_executable(p));
         if let Some(bin) = simple_foam.or(check_mesh) {
-            return Ok(ToolchainInfo {
-                name: format!("OpenFOAM {version}"),
-                binary: bin,
-                version,
-                install_root: Some(root),
-                env,
-            });
+            return Ok(ToolchainInfo { name: format!("OpenFOAM {version}"), binary: bin, version, install_root: Some(root), env });
         }
     }
 
-    Err(SolverError::ToolchainNotFound {
-        binary: "openfoam (etc/bashrc)".to_string(),
-        searched,
-    })
+    Err(SolverError::ToolchainNotFound { binary: "openfoam (etc/bashrc)".to_string(), searched })
 }
 
 /// Spawn a single shell sourcing `<dir>/etc/bashrc` and extract the NUL-delimited environment.
@@ -257,10 +212,7 @@ pub fn capture_openfoam_env(bashrc: &Path) -> Result<BTreeMap<String, String>, S
     let bashrc_str = bashrc.display().to_string();
     let escaped = bashrc_str.replace('\'', "'\"'\"'");
     let script = format!("source '{escaped}' >/dev/null 2>&1 || true; env -0");
-    let output = Command::new("bash")
-        .args(["-c", &script])
-        .output()
-        .map_err(|e| SolverError::io(&bashrc_str, e))?;
+    let output = Command::new("bash").args(["-c", &script]).output().map_err(|e| SolverError::io(&bashrc_str, e))?;
 
     if !output.status.success() {
         return Err(SolverError::ExecutionFailed {
@@ -278,10 +230,7 @@ pub fn capture_openfoam_env(bashrc: &Path) -> Result<BTreeMap<String, String>, S
             || k.starts_with("MPI_")
             || k.starts_with("OPENMPI_")
             || k.starts_with("OMPI_")
-            || matches!(
-                k.as_str(),
-                "PATH" | "LD_LIBRARY_PATH" | "DYLD_LIBRARY_PATH" | "HOME" | "USER" | "LANG" | "LC_ALL"
-            )
+            || matches!(k.as_str(), "PATH" | "LD_LIBRARY_PATH" | "DYLD_LIBRARY_PATH" | "HOME" | "USER" | "LANG" | "LC_ALL")
         {
             filtered.insert(k, v);
         }
@@ -308,10 +257,7 @@ pub fn parse_env_nul(bytes: &[u8]) -> BTreeMap<String, String> {
 }
 
 /// Discover `mpirun` for parallel multi-rank OpenFOAM execution.
-pub fn discover_mpirun(
-    explicit: Option<&Path>,
-    foam_env: &BTreeMap<String, String>,
-) -> Result<PathBuf, SolverError> {
+pub fn discover_mpirun(explicit: Option<&Path>, foam_env: &BTreeMap<String, String>) -> Result<PathBuf, SolverError> {
     let mut candidates = Vec::new();
     if let Some(p) = explicit {
         candidates.push(p.to_path_buf());
@@ -343,8 +289,5 @@ pub fn discover_mpirun(
             return Ok(c);
         }
     }
-    Err(SolverError::ToolchainNotFound {
-        binary: "mpirun".to_string(),
-        searched,
-    })
+    Err(SolverError::ToolchainNotFound { binary: "mpirun".to_string(), searched })
 }

@@ -7,8 +7,8 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::SolverError;
 use crate::VolumeMesh;
+use crate::error::SolverError;
 
 /// Current schema version for `case_manifest.json`.
 pub const MANIFEST_SCHEMA_VERSION: u32 = 1;
@@ -39,24 +39,13 @@ impl MeshStats {
         }
         let mut patch_counts: BTreeMap<(&str, &str), usize> = BTreeMap::new();
         for bf in &mesh.boundary_faces {
-            *patch_counts
-                .entry((bf.patch_name.as_str(), bf.brep_tag.as_str()))
-                .or_insert(0) += 1;
+            *patch_counts.entry((bf.patch_name.as_str(), bf.brep_tag.as_str())).or_insert(0) += 1;
         }
         let boundary_patches = patch_counts
             .into_iter()
-            .map(|((name, brep_tag), face_count)| PatchStats {
-                name: name.to_string(),
-                brep_tag: brep_tag.to_string(),
-                face_count,
-            })
+            .map(|((name, brep_tag), face_count)| PatchStats { name: name.to_string(), brep_tag: brep_tag.to_string(), face_count })
             .collect();
-        Self {
-            node_count: mesh.nodes.len(),
-            element_count: mesh.elements.len(),
-            elements_by_kind,
-            boundary_patches,
-        }
+        Self { node_count: mesh.nodes.len(), element_count: mesh.elements.len(), elements_by_kind, boundary_patches }
     }
 }
 
@@ -82,17 +71,13 @@ pub struct CaseManifest {
 impl CaseManifest {
     /// Serialize the manifest as pretty-printed, deterministic JSON.
     pub fn to_pretty_json(&self) -> Result<String, SolverError> {
-        serde_json::to_string_pretty(self)
-            .map_err(|e| SolverError::io("case_manifest.json", std::io::Error::other(e)))
+        serde_json::to_string_pretty(self).map_err(|e| SolverError::io("case_manifest.json", std::io::Error::other(e)))
     }
 }
 
 /// Shell-quote a single argument using POSIX single quotes so `reproduce.sh` is injection-safe.
 pub fn shell_quote(s: &str) -> String {
-    if !s.is_empty()
-        && s.bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'.' | b'_' | b'-' | b':' | b'=' | b'+'))
-    {
+    if !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'.' | b'_' | b'-' | b':' | b'=' | b'+')) {
         s.to_string()
     } else {
         let escaped = s.replace('\'', "'\"'\"'");
@@ -128,9 +113,7 @@ pub fn render_reproduce_script(
 
     let mut cmd_parts = Vec::new();
     if let Some(ranks) = mpi_ranks.filter(|&r| r > 1) {
-        let mpi = mpirun_binary
-            .map(|p| p.display().to_string())
-            .unwrap_or_else(|| "mpirun".to_string());
+        let mpi = mpirun_binary.map(|p| p.display().to_string()).unwrap_or_else(|| "mpirun".to_string());
         cmd_parts.push(shell_quote(&mpi));
         cmd_parts.push("-np".to_string());
         cmd_parts.push(ranks.to_string());
@@ -141,10 +124,7 @@ pub fn render_reproduce_script(
     }
 
     out.push_str("# Execute solver (teeing logs identically to FieldCraft)\n");
-    out.push_str(&format!(
-        "{} > >(tee solver_stdout.log) 2> >(tee solver_stderr.log >&2)\n",
-        cmd_parts.join(" ")
-    ));
+    out.push_str(&format!("{} > >(tee solver_stdout.log) 2> >(tee solver_stderr.log >&2)\n", cmd_parts.join(" ")));
     out
 }
 
@@ -173,14 +153,8 @@ pub fn format_timestamp_utc(unix_secs: u64) -> String {
 /// Create a deterministic timestamped case directory `<runs_root>/<YYYY-MM-DD_HHMMSS>_<slug>/`.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn create_run_dir(runs_root: &Path, solver_slug: &str) -> Result<PathBuf, SolverError> {
-    let now_secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    let slug: String = solver_slug
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
-        .collect();
+    let now_secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let slug: String = solver_slug.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' }).collect();
     let base_name = format!("{}_{}", format_timestamp_utc(now_secs), slug);
     let mut candidate = runs_root.join(&base_name);
     let mut suffix = 1u32;
@@ -188,8 +162,7 @@ pub fn create_run_dir(runs_root: &Path, solver_slug: &str) -> Result<PathBuf, So
         candidate = runs_root.join(format!("{base_name}_{suffix:02}"));
         suffix = suffix.saturating_add(1);
     }
-    std::fs::create_dir_all(&candidate)
-        .map_err(|e| SolverError::io(candidate.display().to_string(), e))?;
+    std::fs::create_dir_all(&candidate).map_err(|e| SolverError::io(candidate.display().to_string(), e))?;
     Ok(candidate)
 }
 
@@ -198,8 +171,7 @@ pub fn create_run_dir(runs_root: &Path, solver_slug: &str) -> Result<PathBuf, So
 pub fn write_case_manifest(run_dir: &Path, manifest: &CaseManifest) -> Result<PathBuf, SolverError> {
     let path = run_dir.join("case_manifest.json");
     let json = manifest.to_pretty_json()?;
-    std::fs::write(&path, format!("{json}\n"))
-        .map_err(|e| SolverError::io(path.display().to_string(), e))?;
+    std::fs::write(&path, format!("{json}\n")).map_err(|e| SolverError::io(path.display().to_string(), e))?;
     Ok(path)
 }
 
@@ -207,14 +179,12 @@ pub fn write_case_manifest(run_dir: &Path, manifest: &CaseManifest) -> Result<Pa
 #[cfg(not(target_arch = "wasm32"))]
 pub fn write_reproduce_script(run_dir: &Path, script_body: &str) -> Result<PathBuf, SolverError> {
     let path = run_dir.join("reproduce.sh");
-    std::fs::write(&path, script_body)
-        .map_err(|e| SolverError::io(path.display().to_string(), e))?;
+    std::fs::write(&path, script_body).map_err(|e| SolverError::io(path.display().to_string(), e))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let perms = std::fs::Permissions::from_mode(0o755);
-        std::fs::set_permissions(&path, perms)
-            .map_err(|e| SolverError::io(path.display().to_string(), e))?;
+        std::fs::set_permissions(&path, perms).map_err(|e| SolverError::io(path.display().to_string(), e))?;
     }
     Ok(path)
 }

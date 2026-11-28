@@ -25,42 +25,12 @@ pub enum LogStream {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum TelemetryEvent {
-    Started {
-        solver: String,
-        case_dir: String,
-        timestamp_unix_ms: u64,
-    },
-    Residual {
-        iteration: u64,
-        time: f64,
-        field: String,
-        initial: f64,
-        final_residual: f64,
-        timestamp_unix_ms: u64,
-    },
-    Probe {
-        iteration: u64,
-        time: f64,
-        name: String,
-        values: Vec<f64>,
-        timestamp_unix_ms: u64,
-    },
-    Progress {
-        fraction: f64,
-        message: String,
-        timestamp_unix_ms: u64,
-    },
-    LogLine {
-        stream: LogStream,
-        line: String,
-        timestamp_unix_ms: u64,
-    },
-    Completed {
-        exit_code: i32,
-        elapsed_secs: f64,
-        cancelled: bool,
-        timestamp_unix_ms: u64,
-    },
+    Started { solver: String, case_dir: String, timestamp_unix_ms: u64 },
+    Residual { iteration: u64, time: f64, field: String, initial: f64, final_residual: f64, timestamp_unix_ms: u64 },
+    Probe { iteration: u64, time: f64, name: String, values: Vec<f64>, timestamp_unix_ms: u64 },
+    Progress { fraction: f64, message: String, timestamp_unix_ms: u64 },
+    LogLine { stream: LogStream, line: String, timestamp_unix_ms: u64 },
+    Completed { exit_code: i32, elapsed_secs: f64, cancelled: bool, timestamp_unix_ms: u64 },
 }
 
 /// Lock-free channel pair connecting a background solver runner to UI charts and telemetry sinks.
@@ -92,11 +62,7 @@ impl TelemetryChannel {
 pub fn now_unix_ms() -> u64 {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .ok()
-            .and_then(|d| u64::try_from(d.as_millis()).ok())
-            .unwrap_or(0)
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok().and_then(|d| u64::try_from(d.as_millis()).ok()).unwrap_or(0)
     }
     #[cfg(target_arch = "wasm32")]
     {
@@ -116,22 +82,13 @@ impl TelemetryWriter {
     /// Create or truncate `telemetry.jsonl` at `path`.
     pub fn create(path: &Path) -> Result<Self, SolverError> {
         let path_str = path.display().to_string();
-        let file = OpenOptions::new()
-            .create(true)
-            .write(true)
-            .truncate(true)
-            .open(path)
-            .map_err(|e| SolverError::io(&path_str, e))?;
-        Ok(Self {
-            path: path_str,
-            writer: BufWriter::new(file),
-        })
+        let file = OpenOptions::new().create(true).write(true).truncate(true).open(path).map_err(|e| SolverError::io(&path_str, e))?;
+        Ok(Self { path: path_str, writer: BufWriter::new(file) })
     }
 
     /// Serialize and flush a single `TelemetryEvent` as one JSONL line.
     pub fn write_event(&mut self, event: &TelemetryEvent) -> Result<(), SolverError> {
-        let line = serde_json::to_string(event)
-            .map_err(|e| SolverError::io(&self.path, std::io::Error::other(e)))?;
+        let line = serde_json::to_string(event).map_err(|e| SolverError::io(&self.path, std::io::Error::other(e)))?;
         writeln!(self.writer, "{line}").map_err(|e| SolverError::io(&self.path, e))?;
         self.writer.flush().map_err(|e| SolverError::io(&self.path, e))?;
         Ok(())

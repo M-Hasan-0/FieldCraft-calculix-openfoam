@@ -60,6 +60,7 @@ pub mod scene;
 pub mod selection;
 pub mod settings;
 pub mod shell;
+pub mod solver_monitor;
 pub mod start;
 pub mod status_bar;
 pub mod theme;

@@ -17,6 +17,7 @@ pub mod mirror;
 pub mod nodes;
 pub mod octree;
 pub mod planar;
+pub mod prism;
 pub mod project;
 pub mod quad;
 pub mod quality;

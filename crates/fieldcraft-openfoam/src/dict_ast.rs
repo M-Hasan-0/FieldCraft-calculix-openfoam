@@ -64,12 +64,7 @@ pub struct FoamDocument {
 
 impl FoamDocument {
     /// Construct a new ASCII OpenFOAM 2.0 dictionary document.
-    pub fn new(
-        class: impl Into<String>,
-        location: impl Into<String>,
-        object: impl Into<String>,
-        entries: Vec<(String, FoamValue)>,
-    ) -> Self {
+    pub fn new(class: impl Into<String>, location: impl Into<String>, object: impl Into<String>, entries: Vec<(String, FoamValue)>) -> Self {
         Self {
             version: "2.0",
             format: "ascii",
@@ -115,11 +110,8 @@ impl FoamDocument {
             let escaped = note.replace('"', "\\\"");
             let _ = writeln!(out, "    note        \"{escaped}\";");
         }
-        let loc = if self.location.starts_with('"') && self.location.ends_with('"') {
-            self.location.clone()
-        } else {
-            format!("\"{}\"", self.location)
-        };
+        let loc =
+            if self.location.starts_with('"') && self.location.ends_with('"') { self.location.clone() } else { format!("\"{}\"", self.location) };
         let _ = writeln!(out, "    location    {loc};");
         let _ = writeln!(out, "    object      {};", self.object);
         out.push_str("}\n");
@@ -140,8 +132,7 @@ impl FoamDocument {
     /// Write the rendered document to `path`, creating parent directories automatically.
     pub fn write_to_file(&self, path: &Path) -> Result<(), SolverError> {
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| SolverError::io(parent.display().to_string(), e))?;
+            std::fs::create_dir_all(parent).map_err(|e| SolverError::io(parent.display().to_string(), e))?;
         }
         let text = self.render();
         std::fs::write(path, text).map_err(|e| SolverError::io(path.display().to_string(), e))

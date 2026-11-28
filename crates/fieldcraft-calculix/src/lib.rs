@@ -20,13 +20,12 @@ mod backend {
     use crossbeam_channel::Sender;
     use fieldcraft_model::{Procedure, Target};
     use fieldcraft_solver_api::manifest::{
-        CaseManifest, MANIFEST_SCHEMA_VERSION, MeshStats, render_reproduce_script, write_case_manifest,
-        write_reproduce_script,
+        CaseManifest, MANIFEST_SCHEMA_VERSION, MeshStats, render_reproduce_script, write_case_manifest, write_reproduce_script,
     };
     use fieldcraft_solver_api::telemetry::{LogStream, TelemetryEvent, now_unix_ms};
     use fieldcraft_solver_api::{
-        ExecutionSummary, ExternalSolver, FieldDataset, LineParser, PreparedJob, SimulationCase, SolverError,
-        ToolchainInfo, ValidationDiagnostic, VolumeMesh, discover_calculix, execute_job,
+        ExecutionSummary, ExternalSolver, FieldDataset, LineParser, PreparedJob, SimulationCase, SolverError, ToolchainInfo, ValidationDiagnostic,
+        VolumeMesh, discover_calculix, execute_job,
     };
 
     use crate::element_map::{MappingOptions, promote_and_map_mesh};
@@ -44,18 +43,12 @@ mod backend {
         /// Auto-discover `ccx` on the local machine (or use an explicit override path).
         pub fn discover(explicit_binary: Option<&Path>) -> Result<Self, SolverError> {
             let toolchain = discover_calculix(explicit_binary)?;
-            Ok(Self {
-                toolchain,
-                mapping_options: MappingOptions::default(),
-            })
+            Ok(Self { toolchain, mapping_options: MappingOptions::default() })
         }
 
         /// Construct from an already-discovered [`ToolchainInfo`].
         pub fn from_toolchain(toolchain: ToolchainInfo) -> Self {
-            Self {
-                toolchain,
-                mapping_options: MappingOptions::default(),
-            }
+            Self { toolchain, mapping_options: MappingOptions::default() }
         }
 
         /// Override mesh promotion options (e.g. disable `Tet4 -> C3D10` promotion).
@@ -118,16 +111,10 @@ mod backend {
             // Verify every referenced material has required physical constants (zero silent fallbacks!).
             let needs_elastic = matches!(
                 step.procedure,
-                Procedure::Static {}
-                    | Procedure::NonlinearStatic(_)
-                    | Procedure::Frequency { .. }
-                    | Procedure::CoupledTemperatureDisplacement {}
+                Procedure::Static {} | Procedure::NonlinearStatic(_) | Procedure::Frequency { .. } | Procedure::CoupledTemperatureDisplacement {}
             );
             let needs_density = matches!(step.procedure, Procedure::Frequency { .. });
-            let needs_conductivity = matches!(
-                step.procedure,
-                Procedure::HeatTransfer { .. } | Procedure::CoupledTemperatureDisplacement {}
-            );
+            let needs_conductivity = matches!(step.procedure, Procedure::HeatTransfer { .. } | Procedure::CoupledTemperatureDisplacement {});
 
             for (sec_name, sec) in case.model.sections() {
                 match case.model.material(&sec.material) {
@@ -153,10 +140,7 @@ mod backend {
                             diags.push(ValidationDiagnostic::error(
                                 "CCX_MISSING_DENSITY",
                                 Some(sec.material.clone()),
-                                format!(
-                                    "Material '{}' lacks mass density required by modal frequency step '{}'.",
-                                    sec.material, step.name
-                                ),
+                                format!("Material '{}' lacks mass density required by modal frequency step '{}'.", sec.material, step.name),
                                 "Specify a positive material density in kg/m^3.",
                             ));
                         }
@@ -164,10 +148,7 @@ mod backend {
                             diags.push(ValidationDiagnostic::error(
                                 "CCX_MISSING_CONDUCTIVITY",
                                 Some(sec.material.clone()),
-                                format!(
-                                    "Material '{}' lacks thermal conductivity required by thermal step '{}'.",
-                                    sec.material, step.name
-                                ),
+                                format!("Material '{}' lacks thermal conductivity required by thermal step '{}'.", sec.material, step.name),
                                 "Specify thermal conductivity in W/(m*K) on the material.",
                             ));
                         }
@@ -191,9 +172,7 @@ mod backend {
                             diags.push(ValidationDiagnostic::error(
                                 "CCX_EMPTY_BC_SET",
                                 Some(set_name.clone()),
-                                format!(
-                                    "Boundary condition '{bc_name}' targets node set '{set_name}' which contains 0 mesh nodes."
-                                ),
+                                format!("Boundary condition '{bc_name}' targets node set '{set_name}' which contains 0 mesh nodes."),
                                 "Ensure the geometry face/set is meshed and tagged before solving.",
                             ));
                         }
@@ -217,14 +196,9 @@ mod backend {
             let diagnostics = self.validate(case);
             SolverError::check_diagnostics(diagnostics)?;
 
-            std::fs::create_dir_all(run_dir)
-                .map_err(|e| SolverError::io(run_dir.display().to_string(), e))?;
+            std::fs::create_dir_all(run_dir).map_err(|e| SolverError::io(run_dir.display().to_string(), e))?;
 
-            let promoted = promote_and_map_mesh(
-                &case.mesh,
-                case.brep_projection.as_deref(),
-                self.mapping_options,
-            )?;
+            let promoted = promote_and_map_mesh(&case.mesh, case.brep_projection.as_deref(), self.mapping_options)?;
             let deck = build_deck(case, &promoted)?;
             deck.write_to_dir(run_dir)?;
 
@@ -232,15 +206,7 @@ mod backend {
             let mut command_line = vec![self.toolchain.binary.display().to_string()];
             command_line.extend(args.iter().cloned());
 
-            let script_body = render_reproduce_script(
-                &self.toolchain.name,
-                run_dir,
-                &self.toolchain.binary,
-                &args,
-                &self.toolchain.env,
-                None,
-                None,
-            );
+            let script_body = render_reproduce_script(&self.toolchain.name, run_dir, &self.toolchain.binary, &args, &self.toolchain.env, None, None);
             let reproduce_script_path = write_reproduce_script(run_dir, &script_body)?;
 
             let manifest = CaseManifest {
@@ -291,15 +257,9 @@ mod backend {
             if !summary.cancelled
                 && let Ok(stdout_txt) = std::fs::read_to_string(&job.stdout_log_path)
             {
-                let error_lines: Vec<&str> = stdout_txt
-                    .lines()
-                    .filter(|l| l.contains("*ERROR"))
-                    .collect();
+                let error_lines: Vec<&str> = stdout_txt.lines().filter(|l| l.contains("*ERROR")).collect();
                 if !error_lines.is_empty() {
-                    return Err(SolverError::ExecutionFailed {
-                        code: 1,
-                        stderr_tail: error_lines.join("\n"),
-                    });
+                    return Err(SolverError::ExecutionFailed { code: 1, stderr_tail: error_lines.join("\n") });
                 }
             }
             Ok(summary)
@@ -335,11 +295,7 @@ mod backend {
             }
         }
         if trimmed.starts_with("increment ") {
-            return vec![TelemetryEvent::Progress {
-                fraction: 0.5,
-                message: trimmed.to_string(),
-                timestamp_unix_ms: now_unix_ms(),
-            }];
+            return vec![TelemetryEvent::Progress { fraction: 0.5, message: trimmed.to_string(), timestamp_unix_ms: now_unix_ms() }];
         }
         Vec::new()
     }
@@ -358,23 +314,17 @@ mod tests {
     use std::sync::atomic::AtomicBool;
 
     use fieldcraft_model::{
-        BoundaryCondition, Elastic, Element, ElementKind, Load, Material, Model, Procedure, Section, SectionKind, Set,
-        Step, Target,
+        BoundaryCondition, Elastic, Element, ElementKind, Load, Material, Model, Procedure, Section, SectionKind, Set, Step, Target,
     };
-    use fieldcraft_solver_api::{
-        BrepProjection, ExternalSolver, SimulationCase, TaggedBoundaryFace, TelemetryChannel, VolumeMesh,
-    };
+    use fieldcraft_solver_api::{BrepProjection, ExternalSolver, SimulationCase, TaggedBoundaryFace, TelemetryChannel, VolumeMesh};
 
     use crate::element_map::{MappingOptions, c3d10_min_scaled_jacobian, promote_and_map_mesh};
     use crate::frd_parser::parse_frd_stream;
     use crate::invariants::{principal_stresses, von_mises};
 
     fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "fieldcraft_ccx_{name}_{}_{}",
-            std::process::id(),
-            fieldcraft_solver_api::telemetry::now_unix_ms()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("fieldcraft_ccx_{name}_{}_{}", std::process::id(), fieldcraft_solver_api::telemetry::now_unix_ms()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -392,11 +342,7 @@ mod tests {
             }
             let m = [0.5 * (p_a[0] + p_b[0]), 0.5 * (p_a[1] + p_b[1]), 0.5 * (p_a[2] + p_b[2])];
             let r = (m[0] * m[0] + m[1] * m[1]).sqrt();
-            if r > 1e-12 {
-                Some([m[0] * self.radius / r, m[1] * self.radius / r, m[2]])
-            } else {
-                None
-            }
+            if r > 1e-12 { Some([m[0] * self.radius / r, m[1] * self.radius / r, m[2]]) } else { None }
         }
     }
 
@@ -496,21 +442,11 @@ mod tests {
 
                 // Conforming 3-tet decomposition of triangular prism:
                 // Tet A: (c0, r0, r1, c1) -> bottom cap (c0, r0, r1)
-                push_tet(
-                    [c0, r0, r1, c1],
-                    None,
-                    None,
-                    if iz == 0 { Some([c0, r0, r1]) } else { None },
-                );
+                push_tet([c0, r0, r1, c1], None, None, if iz == 0 { Some([c0, r0, r1]) } else { None });
                 // Tet B: (r0, r1, r2, c1) -> outer face triangle (r0, r1, r2)
                 push_tet([r0, r1, r2, c1], Some([r0, r1, r2]), None, None);
                 // Tet C: (r1, r3, r2, c1) -> outer face triangle (r1, r3, r2), top cap (c1, r2, r3)
-                push_tet(
-                    [r1, r3, r2, c1],
-                    Some([r1, r3, r2]),
-                    if iz + 1 == n_z { Some([c1, r2, r3]) } else { None },
-                    None,
-                );
+                push_tet([r1, r3, r2, c1], Some([r1, r3, r2]), if iz + 1 == n_z { Some([c1, r2, r3]) } else { None }, None);
             }
         }
 
@@ -522,13 +458,7 @@ mod tests {
         let mut element_sets = BTreeMap::new();
         element_sets.insert("Body".to_string(), elements.keys().copied().collect());
 
-        VolumeMesh {
-            nodes,
-            elements,
-            boundary_faces,
-            element_sets,
-            node_sets,
-        }
+        VolumeMesh { nodes, elements, boundary_faces, element_sets, node_sets }
     }
 
     /// Phase 2 Mandatory Verification Test:
@@ -558,18 +488,12 @@ mod tests {
                 let ra = (pa[0] * pa[0] + pa[1] * pa[1]).sqrt();
                 let rb = (pb[0] * pb[0] + pb[1] * pb[1]).sqrt();
                 if (ra - radius).abs() < 1e-9 && (rb - radius).abs() < 1e-9 {
-                    let edge_idx = element_map::C3D10_EDGES
-                        .iter()
-                        .position(|&e| e == (i, j))
-                        .unwrap();
+                    let edge_idx = element_map::C3D10_EDGES.iter().position(|&e| e == (i, j)).unwrap();
                     let mid_id = elem.nodes[4 + edge_idx];
                     assert!(mid_id > orig_count);
                     let pm = promoted.nodes[(mid_id - 1) as usize];
                     let rm = (pm[0] * pm[0] + pm[1] * pm[1]).sqrt();
-                    assert!(
-                        (rm - radius).abs() < 1e-12,
-                        "mid-side node {mid_id} radius {rm} deviates from exact B-rep radius {radius}"
-                    );
+                    assert!((rm - radius).abs() < 1e-12, "mid-side node {mid_id} radius {rm} deviates from exact B-rep radius {radius}");
                     checked_curved_mids += 1;
                 }
             }
@@ -587,53 +511,20 @@ mod tests {
         model
             .add_material(
                 "Steel",
-                Material {
-                    elastic: Some(Elastic::Isotropic {
-                        young: 210e9,
-                        poisson: 0.3,
-                    }),
-                    density: Some(7850.0),
-                    ..Material::default()
-                },
+                Material { elastic: Some(Elastic::Isotropic { young: 210e9, poisson: 0.3 }), density: Some(7850.0), ..Material::default() },
             )
             .unwrap();
-        model
-            .add_set("Body", Set { elements: [1].into_iter().collect(), ..Set::default() })
-            .unwrap();
-        model
-            .add_set("Bottom_Cap", Set { nodes: [1].into_iter().collect(), ..Set::default() })
-            .unwrap();
-        model
-            .add_set("Top_Cap", Set { nodes: [1].into_iter().collect(), ..Set::default() })
-            .unwrap();
+        model.add_set("Body", Set { elements: [1].into_iter().collect(), ..Set::default() }).unwrap();
+        model.add_set("Bottom_Cap", Set { nodes: [1].into_iter().collect(), ..Set::default() }).unwrap();
+        model.add_set("Top_Cap", Set { nodes: [1].into_iter().collect(), ..Set::default() }).unwrap();
         model
             .add_section(
                 "SolidSec",
-                Section {
-                    set: "Body".to_string(),
-                    material: "Steel".to_string(),
-                    kind: SectionKind::Solid {},
-                    formulation: Default::default(),
-                },
+                Section { set: "Body".to_string(), material: "Steel".to_string(), kind: SectionKind::Solid {}, formulation: Default::default() },
             )
             .unwrap();
-        model
-            .add_boundary_condition(
-                "FixBottom",
-                BoundaryCondition::Fixed {
-                    target: Target::Set("Bottom_Cap".to_string()),
-                },
-            )
-            .unwrap();
-        model
-            .add_load(
-                "TopPressure",
-                Load::Pressure {
-                    set: "Top_Cap".to_string(),
-                    magnitude: 1.0e6,
-                },
-            )
-            .unwrap();
+        model.add_boundary_condition("FixBottom", BoundaryCondition::Fixed { target: Target::Set("Bottom_Cap".to_string()) }).unwrap();
+        model.add_load("TopPressure", Load::Pressure { set: "Top_Cap".to_string(), magnitude: 1.0e6 }).unwrap();
         let mut step = Step::new("StaticLoad", Procedure::Static {});
         step.boundary_conditions.insert("FixBottom".to_string());
         step.loads.insert("TopPressure".to_string());
@@ -659,9 +550,7 @@ mod tests {
         assert!(run_dir.join("reproduce.sh").is_file());
 
         let (tx, _rx) = TelemetryChannel::unbounded().split();
-        let summary = backend
-            .execute(&job, tx, Arc::new(AtomicBool::new(false)))
-            .expect("ccx live run failed");
+        let summary = backend.execute(&job, tx, Arc::new(AtomicBool::new(false))).expect("ccx live run failed");
         assert_eq!(summary.exit_code, 0);
 
         let stdout = std::fs::read_to_string(&job.stdout_log_path).unwrap();
@@ -902,13 +791,7 @@ mod tests {
                     ];
                     let eid = next_eid;
                     next_eid += 1;
-                    elements.insert(
-                        eid,
-                        Element {
-                            kind: ElementKind::Hex20,
-                            nodes: elem_nodes,
-                        },
-                    );
+                    elements.insert(eid, Element { kind: ElementKind::Hex20, nodes: elem_nodes });
                     if iz == nz - 1 {
                         // Top face of Hex20 (nodes 5-6-7-8) is local face 2 (S2).
                         boundary_faces.push(TaggedBoundaryFace {
@@ -932,31 +815,14 @@ mod tests {
         let mut element_sets = BTreeMap::new();
         element_sets.insert("Plate".to_string(), elements.keys().copied().collect());
 
-        let mesh = VolumeMesh {
-            nodes,
-            elements,
-            boundary_faces,
-            element_sets,
-            node_sets,
-        };
+        let mesh = VolumeMesh { nodes, elements, boundary_faces, element_sets, node_sets };
 
         let mut model = Model::default();
         model
-            .add_material(
-                "LE10_Steel",
-                Material {
-                    elastic: Some(Elastic::Isotropic {
-                        young: 210.0e9,
-                        poisson: 0.3,
-                    }),
-                    ..Material::default()
-                },
-            )
+            .add_material("LE10_Steel", Material { elastic: Some(Elastic::Isotropic { young: 210.0e9, poisson: 0.3 }), ..Material::default() })
             .unwrap();
         for s in ["Plate", "SymX", "SymY", "OuterXY", "OuterMidZ", "Top_Face"] {
-            model
-                .add_set(s, Set { elements: [1].into_iter().collect(), ..Set::default() })
-                .unwrap();
+            model.add_set(s, Set { elements: [1].into_iter().collect(), ..Set::default() }).unwrap();
         }
         model
             .add_section(
@@ -972,19 +838,13 @@ mod tests {
         model
             .add_boundary_condition(
                 "BC_SymX",
-                BoundaryCondition::Displacement {
-                    target: Target::Set("SymX".to_string()),
-                    values: [Some(0.0), None, None, None, None, None],
-                },
+                BoundaryCondition::Displacement { target: Target::Set("SymX".to_string()), values: [Some(0.0), None, None, None, None, None] },
             )
             .unwrap();
         model
             .add_boundary_condition(
                 "BC_SymY",
-                BoundaryCondition::Displacement {
-                    target: Target::Set("SymY".to_string()),
-                    values: [None, Some(0.0), None, None, None, None],
-                },
+                BoundaryCondition::Displacement { target: Target::Set("SymY".to_string()), values: [None, Some(0.0), None, None, None, None] },
             )
             .unwrap();
         model
@@ -999,10 +859,7 @@ mod tests {
         model
             .add_boundary_condition(
                 "BC_OuterMidZ",
-                BoundaryCondition::Displacement {
-                    target: Target::Set("OuterMidZ".to_string()),
-                    values: [None, None, Some(0.0), None, None, None],
-                },
+                BoundaryCondition::Displacement { target: Target::Set("OuterMidZ".to_string()), values: [None, None, Some(0.0), None, None, None] },
             )
             .unwrap();
         model
@@ -1035,9 +892,7 @@ mod tests {
         let run_dir = temp_dir("nafems_le10");
         let job = backend.prepare_case(&case, &run_dir).unwrap();
         let (tx, _rx) = TelemetryChannel::unbounded().split();
-        let summary = backend
-            .execute(&job, tx, Arc::new(AtomicBool::new(false)))
-            .expect("NAFEMS LE10 ccx solve failed");
+        let summary = backend.execute(&job, tx, Arc::new(AtomicBool::new(false))).expect("NAFEMS LE10 ccx solve failed");
         assert_eq!(summary.exit_code, 0);
 
         let ds = backend.load_results(&run_dir, &case.mesh).unwrap();
@@ -1058,10 +913,7 @@ mod tests {
             "NAFEMS LE10: Point D S = {s_top_mpa:?} MPa, σ_yy = {syy_top_mpa:.4} MPa (err {err_syy_pct:.3}%), σ_vm(D) = {vm_top_mpa:.4} MPa, σ_vm(D') = {vm_bot_mpa:.4} MPa"
         );
         // Verify NAFEMS LE10 standard benchmark target σ_yy = -5.38 MPa within < 1.5% error.
-        assert!(
-            err_syy_pct < 1.5,
-            "NAFEMS LE10 σ_yy at Point D ({syy_top_mpa:.4} MPa) exceeded 1.5% tolerance vs -5.38 MPa ({err_syy_pct:.2}%)"
-        );
+        assert!(err_syy_pct < 1.5, "NAFEMS LE10 σ_yy at Point D ({syy_top_mpa:.4} MPa) exceeded 1.5% tolerance vs -5.38 MPa ({err_syy_pct:.2}%)");
         // Verify derived Von Mises stress at Point D agrees identically with Cauchy tensor formula.
         let expected_vm_d = von_mises(&stresses[idx_top]) / 1.0e6;
         assert!((vm_top_mpa - expected_vm_d).abs() < 1e-9);

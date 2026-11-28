@@ -11,6 +11,7 @@ workspace = true
 [dependencies]
 fieldcraft-model = { workspace = true }
 fieldcraft-engine = { workspace = true }
+fieldcraft-solver-api = { workspace = true }
 fieldcraft-render = { workspace = true }
 fieldcraft-explicit = { workspace = true }
 fieldcraft-geometry = { workspace = true }
@@ -18,6 +19,7 @@ fieldcraft-decks = { workspace = true }
 # Releases and staged installs, for the update notice (the host does the downloading).
 fieldcraft-update = { workspace = true }
 egui = { workspace = true }
+crossbeam-channel = { workspace = true }
 solidcraft-ui-kit = { workspace = true }
 solidcraft-theme = { workspace = true }
 solidcraft-look = { workspace = true }

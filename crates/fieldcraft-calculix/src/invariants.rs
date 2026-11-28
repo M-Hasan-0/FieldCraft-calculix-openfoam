@@ -49,9 +49,7 @@ pub fn principal_stresses(s: &[f64; 6]) -> [f64; 3] {
     let c13 = a13 * inv_p;
     let c23 = a23 * inv_p;
 
-    let det_b = c11 * (c22 * c33 - c23 * c23)
-        - c12 * (c12 * c33 - c23 * c13)
-        + c13 * (c12 * c23 - c22 * c13);
+    let det_b = c11 * (c22 * c33 - c23 * c23) - c12 * (c12 * c33 - c23 * c13) + c13 * (c12 * c23 - c22 * c13);
     let r = (0.5 * det_b).clamp(-1.0, 1.0);
     let phi = r.acos() / 3.0;
 

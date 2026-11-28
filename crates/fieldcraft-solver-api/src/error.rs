@@ -23,35 +23,13 @@ pub struct ValidationDiagnostic {
 
 impl ValidationDiagnostic {
     /// Construct an error-level diagnostic.
-    pub fn error(
-        code: &'static str,
-        target_entity: Option<String>,
-        message: impl Into<String>,
-        remediation: impl Into<String>,
-    ) -> Self {
-        Self {
-            severity: Severity::Error,
-            code,
-            target_entity,
-            message: message.into(),
-            remediation: remediation.into(),
-        }
+    pub fn error(code: &'static str, target_entity: Option<String>, message: impl Into<String>, remediation: impl Into<String>) -> Self {
+        Self { severity: Severity::Error, code, target_entity, message: message.into(), remediation: remediation.into() }
     }
 
     /// Construct a warning-level diagnostic.
-    pub fn warning(
-        code: &'static str,
-        target_entity: Option<String>,
-        message: impl Into<String>,
-        remediation: impl Into<String>,
-    ) -> Self {
-        Self {
-            severity: Severity::Warning,
-            code,
-            target_entity,
-            message: message.into(),
-            remediation: remediation.into(),
-        }
+    pub fn warning(code: &'static str, target_entity: Option<String>, message: impl Into<String>, remediation: impl Into<String>) -> Self {
+        Self { severity: Severity::Warning, code, target_entity, message: message.into(), remediation: remediation.into() }
     }
 }
 
@@ -59,10 +37,7 @@ impl ValidationDiagnostic {
 #[derive(Debug, Error)]
 pub enum SolverError {
     #[error("Toolchain binary '{binary}' not found. Checked paths: {searched:?}")]
-    ToolchainNotFound {
-        binary: String,
-        searched: Vec<String>,
-    },
+    ToolchainNotFound { binary: String, searched: Vec<String> },
 
     #[error("Case validation failed with {0} error(s)")]
     ValidationFailed(usize, Vec<ValidationDiagnostic>),
@@ -81,11 +56,7 @@ pub enum SolverError {
     ExecutionFailed { code: i32, stderr_tail: String },
 
     #[error("Result parse error in '{file}' at line {line}: {message}")]
-    ResultParse {
-        file: String,
-        line: usize,
-        message: String,
-    },
+    ResultParse { file: String, line: usize, message: String },
 
     #[error("Solver execution was cancelled by user")]
     Cancelled,
@@ -94,19 +65,12 @@ pub enum SolverError {
 impl SolverError {
     /// Helper for attaching file-path context to an I/O error.
     pub fn io(path: impl Into<String>, source: std::io::Error) -> Self {
-        Self::CaseIo {
-            path: path.into(),
-            source,
-        }
+        Self::CaseIo { path: path.into(), source }
     }
 
     /// Convert a slice of diagnostics into `Err(SolverError::ValidationFailed)` if any are errors.
     pub fn check_diagnostics(diagnostics: Vec<ValidationDiagnostic>) -> Result<Vec<ValidationDiagnostic>, Self> {
         let error_count = diagnostics.iter().filter(|d| d.severity == Severity::Error).count();
-        if error_count > 0 {
-            Err(Self::ValidationFailed(error_count, diagnostics))
-        } else {
-            Ok(diagnostics)
-        }
+        if error_count > 0 { Err(Self::ValidationFailed(error_count, diagnostics)) } else { Ok(diagnostics) }
     }
 }

@@ -8,19 +8,11 @@ use fieldcraft_solver_api::telemetry::{LogStream, TelemetryEvent, now_unix_ms};
 use crate::dict_ast::FoamValue;
 
 /// Build the `functions` sub-dictionary injected into `system/controlDict`.
-pub fn build_function_objects(
-    residual_fields: &[&str],
-    force_patches: &[String],
-    rho_inf: f64,
-    center_of_rotation: [f64; 3],
-) -> FoamValue {
+pub fn build_function_objects(residual_fields: &[&str], force_patches: &[String], rho_inf: f64, center_of_rotation: [f64; 3]) -> FoamValue {
     let mut funcs: Vec<(String, FoamValue)> = Vec::new();
 
     // Built-in ESI OpenFOAM `solverInfo` function object writes `postProcessing/residuals/0/solverInfo.dat`.
-    let fields_list: Vec<FoamValue> = residual_fields
-        .iter()
-        .map(|&f| FoamValue::word(f))
-        .collect();
+    let fields_list: Vec<FoamValue> = residual_fields.iter().map(|&f| FoamValue::word(f)).collect();
     funcs.push((
         "residuals".to_string(),
         FoamValue::dict(vec![
@@ -59,11 +51,7 @@ pub fn build_function_objects(
 pub fn parse_stdout_residual_line(line: &str, _stream: LogStream) -> Vec<TelemetryEvent> {
     let trimmed = line.trim();
     if let Some(after_solving) = trimmed.split("Solving for ").nth(1) {
-        let field = after_solving
-            .split(',')
-            .next()
-            .map(str::trim)
-            .unwrap_or("");
+        let field = after_solving.split(',').next().map(str::trim).unwrap_or("");
         if field.is_empty() {
             return Vec::new();
         }
@@ -173,11 +161,7 @@ pub mod tailer {
         pub fn spawn(case_dir: PathBuf, tx: Sender<TelemetryEvent>) -> Self {
             let stop = Arc::new(AtomicBool::new(false));
             let stop_flag = Arc::clone(&stop);
-            let target = case_dir
-                .join("postProcessing")
-                .join("residuals")
-                .join("0")
-                .join("solverInfo.dat");
+            let target = case_dir.join("postProcessing").join("residuals").join("0").join("solverInfo.dat");
 
             let handle = std::thread::spawn(move || {
                 let mut offset: u64 = 0;
@@ -202,11 +186,7 @@ pub mod tailer {
                             chunk.push_str(&line);
                             line.clear();
                         }
-                        let combined = if !header_line.is_empty() && !chunk.contains("# Time") {
-                            format!("{header_line}{chunk}")
-                        } else {
-                            chunk
-                        };
+                        let combined = if !header_line.is_empty() && !chunk.contains("# Time") { format!("{header_line}{chunk}") } else { chunk };
                         for ev in parse_solver_info_dat(&combined) {
                             let _ = tx.try_send(ev);
                         }
@@ -215,10 +195,7 @@ pub mod tailer {
                 }
             });
 
-            Self {
-                stop,
-                handle: Some(handle),
-            }
+            Self { stop, handle: Some(handle) }
         }
 
         /// Stop the background tailer cleanly and join its thread.

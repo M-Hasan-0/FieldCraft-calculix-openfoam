@@ -2149,6 +2149,7 @@ dependencies = [
 name = "fieldcraft-ui-egui"
 version = "0.8.1"
 dependencies = [
+ "crossbeam-channel",
  "egui",
  "egui-wgpu",
  "fieldcraft-decks",
@@ -2158,6 +2159,7 @@ dependencies = [
  "fieldcraft-gpu",
  "fieldcraft-model",
  "fieldcraft-render",
+ "fieldcraft-solver-api",
  "fieldcraft-update",
  "log",
  "png",

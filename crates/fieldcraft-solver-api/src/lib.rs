@@ -70,16 +70,8 @@ pub struct VolumeMesh {
 impl VolumeMesh {
     /// Extract a [`VolumeMesh`] from a [`fieldcraft_model::Model`].
     pub fn from_model(model: &Model) -> Self {
-        let nodes: BTreeMap<u32, [f64; 3]> = model
-            .nodes()
-            .iter()
-            .map(|(&id, n)| (id, n.xyz))
-            .collect();
-        let elements: BTreeMap<u32, Element> = model
-            .elements()
-            .iter()
-            .map(|(&id, e)| (id, e.clone()))
-            .collect();
+        let nodes: BTreeMap<u32, [f64; 3]> = model.nodes().iter().map(|(&id, n)| (id, n.xyz)).collect();
+        let elements: BTreeMap<u32, Element> = model.elements().iter().map(|(&id, e)| (id, e.clone())).collect();
 
         let classification = model.classification();
         let mut boundary_faces = Vec::new();
@@ -111,22 +103,13 @@ impl VolumeMesh {
             }
         }
 
-        Self {
-            nodes,
-            elements,
-            boundary_faces,
-            element_sets,
-            node_sets,
-        }
+        Self { nodes, elements, boundary_faces, element_sets, node_sets }
     }
 }
 
 /// Sanitize an arbitrary B-rep entity name into a deterministic solver-safe ASCII identifier.
 pub fn sanitize_identifier(raw: &str) -> String {
-    let mut s: String = raw
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' })
-        .collect();
+    let mut s: String = raw.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' }).collect();
     if s.is_empty() || !s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') {
         s.insert(0, 'P');
     }
@@ -169,15 +152,7 @@ impl SimulationCase {
     /// Build a [`SimulationCase`] from a [`Model`] and target step name.
     pub fn from_model(name: impl Into<String>, step_name: impl Into<String>, model: Model) -> Self {
         let mesh = VolumeMesh::from_model(&model);
-        Self {
-            name: name.into(),
-            step_name: step_name.into(),
-            model,
-            mesh,
-            brep_projection: None,
-            mpi_ranks: None,
-            metadata: BTreeMap::new(),
-        }
+        Self { name: name.into(), step_name: step_name.into(), model, mesh, brep_projection: None, mpi_ranks: None, metadata: BTreeMap::new() }
     }
 }
 
@@ -223,12 +198,8 @@ pub trait ExternalSolver: Send + Sync {
     fn prepare_case(&self, case: &SimulationCase, run_dir: &Path) -> Result<PreparedJob, SolverError>;
 
     /// Spawns solver subprocess in background thread, streaming telemetry until completion.
-    fn execute(
-        &self,
-        job: &PreparedJob,
-        telemetry_tx: Sender<TelemetryEvent>,
-        cancel_flag: Arc<AtomicBool>,
-    ) -> Result<ExecutionSummary, SolverError>;
+    fn execute(&self, job: &PreparedJob, telemetry_tx: Sender<TelemetryEvent>, cancel_flag: Arc<AtomicBool>)
+    -> Result<ExecutionSummary, SolverError>;
 
     /// Parses solver output files into FieldCraft's unified nodal/cell [`FieldDataset`].
     fn load_results(&self, run_dir: &Path, mesh: &VolumeMesh) -> Result<FieldDataset, SolverError>;
@@ -242,11 +213,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     fn temp_test_dir(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "fieldcraft_solver_api_{tag}_{}_{}",
-            std::process::id(),
-            telemetry::now_unix_ms()
-        ));
+        let dir = std::env::temp_dir().join(format!("fieldcraft_solver_api_{tag}_{}_{}", std::process::id(), telemetry::now_unix_ms()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("create temp test dir");
         dir
@@ -322,11 +289,7 @@ mod tests {
                 node_count: 180,
                 element_count: 120,
                 elements_by_kind,
-                boundary_patches: vec![PatchStats {
-                    name: "inlet".to_string(),
-                    brep_tag: "Inlet_Flange_Face".to_string(),
-                    face_count: 24,
-                }],
+                boundary_patches: vec![PatchStats { name: "inlet".to_string(), brep_tag: "Inlet_Flange_Face".to_string(), face_count: 24 }],
             },
             reproduce_script: "reproduce.sh".to_string(),
             metadata: BTreeMap::new(),
@@ -361,10 +324,7 @@ mod tests {
             solver_name: "mock-long-solver".to_string(),
             solver_version: "1.0".to_string(),
             binary: PathBuf::from("sh"),
-            args: vec![
-                "-c".to_string(),
-                "echo 'iter=1 res=0.1'; sleep 30; echo 'should not print'".to_string(),
-            ],
+            args: vec!["-c".to_string(), "echo 'iter=1 res=0.1'; sleep 30; echo 'should not print'".to_string()],
             working_dir: run_dir.clone(),
             env: BTreeMap::new(),
             mpi_ranks: None,
@@ -416,10 +376,7 @@ mod tests {
             solver_name: "mock-failing-solver".to_string(),
             solver_version: "1.0".to_string(),
             binary: PathBuf::from("sh"),
-            args: vec![
-                "-c".to_string(),
-                "echo '*ERROR: nonpositive jacobian determinant' >&2; exit 42".to_string(),
-            ],
+            args: vec!["-c".to_string(), "echo '*ERROR: nonpositive jacobian determinant' >&2; exit 42".to_string()],
             working_dir: run_dir.clone(),
             env: BTreeMap::new(),
             mpi_ranks: None,

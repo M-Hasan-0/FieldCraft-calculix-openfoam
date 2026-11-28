@@ -24,8 +24,7 @@ pub struct VolVectorField {
 
 /// Locate the highest numeric time directory (`> 0`) inside `case_dir`.
 pub fn find_latest_time_dir(case_dir: &Path) -> Result<(f64, PathBuf), SolverError> {
-    let entries = std::fs::read_dir(case_dir)
-        .map_err(|e| SolverError::io(case_dir.display().to_string(), e))?;
+    let entries = std::fs::read_dir(case_dir).map_err(|e| SolverError::io(case_dir.display().to_string(), e))?;
 
     let mut best: Option<(f64, PathBuf)> = None;
     for entry in entries.flatten() {
@@ -95,11 +94,7 @@ fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 }
 
 /// Parse `volScalarField` from raw bytes (handles both `ascii` and IEEE-754 `binary`).
-pub fn parse_vol_scalar_bytes(
-    bytes: &[u8],
-    file_name: &str,
-    n_cells: usize,
-) -> Result<VolScalarField, SolverError> {
+pub fn parse_vol_scalar_bytes(bytes: &[u8], file_name: &str, n_cells: usize) -> Result<VolScalarField, SolverError> {
     let name = extract_object_name(bytes);
     let binary = is_binary_header(bytes);
 
@@ -113,19 +108,11 @@ pub fn parse_vol_scalar_bytes(
 
     let boundary = parse_scalar_boundary_field(bytes, binary);
 
-    Ok(VolScalarField {
-        name,
-        internal,
-        boundary,
-    })
+    Ok(VolScalarField { name, internal, boundary })
 }
 
 /// Parse `volVectorField` from raw bytes (handles both `ascii` and IEEE-754 `binary`).
-pub fn parse_vol_vector_bytes(
-    bytes: &[u8],
-    file_name: &str,
-    n_cells: usize,
-) -> Result<VolVectorField, SolverError> {
+pub fn parse_vol_vector_bytes(bytes: &[u8], file_name: &str, n_cells: usize) -> Result<VolVectorField, SolverError> {
     let name = extract_object_name(bytes);
     let binary = is_binary_header(bytes);
 
@@ -137,19 +124,10 @@ pub fn parse_vol_vector_bytes(
     let after = &bytes[pos + b"internalField".len()..];
     let internal = parse_vector_field_payload(after, binary, n_cells, file_name)?;
 
-    Ok(VolVectorField {
-        name,
-        internal,
-        boundary: BTreeMap::new(),
-    })
+    Ok(VolVectorField { name, internal, boundary: BTreeMap::new() })
 }
 
-fn parse_scalar_field_payload(
-    slice: &[u8],
-    binary: bool,
-    fallback_len: usize,
-    file_name: &str,
-) -> Result<Vec<f64>, SolverError> {
+fn parse_scalar_field_payload(slice: &[u8], binary: bool, fallback_len: usize, file_name: &str) -> Result<Vec<f64>, SolverError> {
     let trimmed = trim_ascii_start(slice);
     if let Some(rest) = trimmed.strip_prefix(b"uniform") {
         let s = String::from_utf8_lossy(&rest[..rest.len().min(64)]);
@@ -163,20 +141,14 @@ fn parse_scalar_field_payload(
     }
 
     if let Some(rest) = trimmed.strip_prefix(b"nonuniform") {
-        let lparen = rest
-            .iter()
-            .position(|&b| b == b'(')
-            .ok_or_else(|| SolverError::ResultParse {
-                file: file_name.to_string(),
-                line: 0,
-                message: "missing '(' in nonuniform scalar list".to_string(),
-            })?;
+        let lparen = rest.iter().position(|&b| b == b'(').ok_or_else(|| SolverError::ResultParse {
+            file: file_name.to_string(),
+            line: 0,
+            message: "missing '(' in nonuniform scalar list".to_string(),
+        })?;
         let header_before_paren = String::from_utf8_lossy(&rest[..lparen]);
-        let count: usize = header_before_paren
-            .split_whitespace()
-            .rev()
-            .find_map(|tok| tok.parse::<usize>().ok())
-            .ok_or_else(|| SolverError::ResultParse {
+        let count: usize =
+            header_before_paren.split_whitespace().rev().find_map(|tok| tok.parse::<usize>().ok()).ok_or_else(|| SolverError::ResultParse {
                 file: file_name.to_string(),
                 line: 0,
                 message: format!("missing element count before '(' in '{header_before_paren}'"),
@@ -191,22 +163,14 @@ fn parse_scalar_field_payload(
                     message: format!("truncated binary scalar list: need {need} bytes, have {}", data.len()),
                 });
             }
-            let out: Vec<f64> = data[..need]
-                .as_chunks::<8>()
-                .0
-                .iter()
-                .map(|&chunk| f64::from_le_bytes(chunk))
-                .collect();
+            let out: Vec<f64> = data[..need].as_chunks::<8>().0.iter().map(|&chunk| f64::from_le_bytes(chunk)).collect();
             return Ok(out);
         } else {
-            let rparen = data
-                .iter()
-                .position(|&b| b == b')')
-                .ok_or_else(|| SolverError::ResultParse {
-                    file: file_name.to_string(),
-                    line: 0,
-                    message: "missing ')' closing ASCII scalar list".to_string(),
-                })?;
+            let rparen = data.iter().position(|&b| b == b')').ok_or_else(|| SolverError::ResultParse {
+                file: file_name.to_string(),
+                line: 0,
+                message: "missing ')' closing ASCII scalar list".to_string(),
+            })?;
             let text = String::from_utf8_lossy(&data[..rparen]);
             let mut out = Vec::with_capacity(count);
             for tok in text.split_whitespace() {
@@ -228,41 +192,24 @@ fn parse_scalar_field_payload(
     })
 }
 
-fn parse_vector_field_payload(
-    slice: &[u8],
-    binary: bool,
-    fallback_len: usize,
-    file_name: &str,
-) -> Result<Vec<[f64; 3]>, SolverError> {
+fn parse_vector_field_payload(slice: &[u8], binary: bool, fallback_len: usize, file_name: &str) -> Result<Vec<[f64; 3]>, SolverError> {
     let trimmed = trim_ascii_start(slice);
     if let Some(rest) = trimmed.strip_prefix(b"uniform") {
-        let lparen = rest
-            .iter()
-            .position(|&b| b == b'(')
-            .ok_or_else(|| SolverError::ResultParse {
-                file: file_name.to_string(),
-                line: 0,
-                message: "missing '(' in uniform vector".to_string(),
-            })?;
+        let lparen = rest.iter().position(|&b| b == b'(').ok_or_else(|| SolverError::ResultParse {
+            file: file_name.to_string(),
+            line: 0,
+            message: "missing '(' in uniform vector".to_string(),
+        })?;
         let after_l = &rest[lparen + 1..];
-        let rparen = after_l
-            .iter()
-            .position(|&b| b == b')')
-            .ok_or_else(|| SolverError::ResultParse {
-                file: file_name.to_string(),
-                line: 0,
-                message: "missing ')' in uniform vector".to_string(),
-            })?;
+        let rparen = after_l.iter().position(|&b| b == b')').ok_or_else(|| SolverError::ResultParse {
+            file: file_name.to_string(),
+            line: 0,
+            message: "missing ')' in uniform vector".to_string(),
+        })?;
         let text = String::from_utf8_lossy(&after_l[..rparen]);
-        let nums: Vec<f64> = text
-            .split_whitespace()
-            .map(|t| t.parse::<f64>())
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| SolverError::ResultParse {
-                file: file_name.to_string(),
-                line: 0,
-                message: format!("invalid uniform vector component: {e}"),
-            })?;
+        let nums: Vec<f64> = text.split_whitespace().map(|t| t.parse::<f64>()).collect::<Result<Vec<_>, _>>().map_err(|e| {
+            SolverError::ResultParse { file: file_name.to_string(), line: 0, message: format!("invalid uniform vector component: {e}") }
+        })?;
         if nums.len() != 3 {
             return Err(SolverError::ResultParse {
                 file: file_name.to_string(),
@@ -274,20 +221,14 @@ fn parse_vector_field_payload(
     }
 
     if let Some(rest) = trimmed.strip_prefix(b"nonuniform") {
-        let lparen = rest
-            .iter()
-            .position(|&b| b == b'(')
-            .ok_or_else(|| SolverError::ResultParse {
-                file: file_name.to_string(),
-                line: 0,
-                message: "missing '(' in nonuniform vector list".to_string(),
-            })?;
+        let lparen = rest.iter().position(|&b| b == b'(').ok_or_else(|| SolverError::ResultParse {
+            file: file_name.to_string(),
+            line: 0,
+            message: "missing '(' in nonuniform vector list".to_string(),
+        })?;
         let header_before_paren = String::from_utf8_lossy(&rest[..lparen]);
-        let count: usize = header_before_paren
-            .split_whitespace()
-            .rev()
-            .find_map(|tok| tok.parse::<usize>().ok())
-            .ok_or_else(|| SolverError::ResultParse {
+        let count: usize =
+            header_before_paren.split_whitespace().rev().find_map(|tok| tok.parse::<usize>().ok()).ok_or_else(|| SolverError::ResultParse {
                 file: file_name.to_string(),
                 line: 0,
                 message: format!("missing vector count before '(' in '{header_before_paren}'"),
@@ -304,15 +245,9 @@ fn parse_vector_field_payload(
             }
             let mut out = Vec::with_capacity(count);
             for chunk in data[..need].as_chunks::<24>().0 {
-                let x = f64::from_le_bytes([
-                    chunk[0], chunk[1], chunk[2], chunk[3], chunk[4], chunk[5], chunk[6], chunk[7],
-                ]);
-                let y = f64::from_le_bytes([
-                    chunk[8], chunk[9], chunk[10], chunk[11], chunk[12], chunk[13], chunk[14], chunk[15],
-                ]);
-                let z = f64::from_le_bytes([
-                    chunk[16], chunk[17], chunk[18], chunk[19], chunk[20], chunk[21], chunk[22], chunk[23],
-                ]);
+                let x = f64::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3], chunk[4], chunk[5], chunk[6], chunk[7]]);
+                let y = f64::from_le_bytes([chunk[8], chunk[9], chunk[10], chunk[11], chunk[12], chunk[13], chunk[14], chunk[15]]);
+                let z = f64::from_le_bytes([chunk[16], chunk[17], chunk[18], chunk[19], chunk[20], chunk[21], chunk[22], chunk[23]]);
                 out.push([x, y, z]);
             }
             return Ok(out);
@@ -367,6 +302,23 @@ fn parse_vector_field_payload(
     })
 }
 
+fn find_standalone_keyword(haystack: &[u8], keyword: &[u8]) -> Option<usize> {
+    if keyword.is_empty() || haystack.len() < keyword.len() {
+        return None;
+    }
+    for pos in 0..=(haystack.len() - keyword.len()) {
+        if &haystack[pos..pos + keyword.len()] == keyword {
+            let before_ok = pos == 0 || haystack[pos - 1].is_ascii_whitespace();
+            let after_pos = pos + keyword.len();
+            let after_ok = after_pos == haystack.len() || haystack[after_pos].is_ascii_whitespace();
+            if before_ok && after_ok {
+                return Some(pos);
+            }
+        }
+    }
+    None
+}
+
 fn parse_scalar_boundary_field(bytes: &[u8], binary: bool) -> BTreeMap<String, Vec<f64>> {
     let mut map = BTreeMap::new();
     let Some(bf_pos) = find_subslice(bytes, b"boundaryField") else {
@@ -415,7 +367,7 @@ fn parse_scalar_boundary_field(bytes: &[u8], binary: bool) -> BTreeMap<String, V
             i += 1;
         }
         let block = &body[block_start..i.saturating_sub(1)];
-        if let Some(val_pos) = find_subslice(block, b"value")
+        if let Some(val_pos) = find_standalone_keyword(block, b"value")
             && let Ok(vals) = parse_scalar_field_payload(&block[val_pos + 5..], binary, 1, &patch_name)
         {
             map.insert(patch_name, vals);

@@ -52,9 +52,7 @@ pub fn parse_frd_stream<R: BufRead>(reader: &mut R, file_name: &str) -> Result<F
 
     loop {
         line_buf.clear();
-        let n = reader
-            .read_until(b'\n', &mut line_buf)
-            .map_err(|e| SolverError::io(file_name, e))?;
+        let n = reader.read_until(b'\n', &mut line_buf).map_err(|e| SolverError::io(file_name, e))?;
         if n == 0 {
             break;
         }
@@ -101,12 +99,7 @@ pub fn parse_frd_stream<R: BufRead>(reader: &mut R, file_name: &str) -> Result<F
         }
     }
 
-    Ok(FrdData {
-        project,
-        time: latest_time,
-        nodes,
-        nodal_blocks,
-    })
+    Ok(FrdData { project, time: latest_time, nodes, nodal_blocks })
 }
 
 fn trim_crlf(bytes: &[u8]) -> &[u8] {
@@ -120,15 +113,10 @@ fn trim_crlf(bytes: &[u8]) -> &[u8] {
 /// Extract the format flag at 1-based column 74 (0-based index 73), falling back to the last digit on the line.
 fn parse_format_flag(line: &str) -> u8 {
     let bytes = line.as_bytes();
-    if bytes.len() >= 74
-        && bytes[73].is_ascii_digit()
-    {
+    if bytes.len() >= 74 && bytes[73].is_ascii_digit() {
         return bytes[73] - b'0';
     }
-    line.trim()
-        .rsplit_once(char::is_whitespace)
-        .and_then(|(_, last)| last.parse::<u8>().ok())
-        .unwrap_or(1)
+    line.trim().rsplit_once(char::is_whitespace).and_then(|(_, last)| last.parse::<u8>().ok()).unwrap_or(1)
 }
 
 /// Extract integer entity count from columns 25..36 (0-based 24..36) of `2C` / `3C` / `100C` headers.
@@ -243,41 +231,21 @@ fn parse_ascii_node_line(s: &str, file_name: &str, line_no: usize) -> Result<(u3
         let x_str = s[13..25].trim();
         let y_str = s[25..37].trim();
         let z_str = s[37..49].trim();
-        if let (Ok(id), Ok(x), Ok(y), Ok(z)) = (
-            id_str.parse::<u32>(),
-            x_str.parse::<f64>(),
-            y_str.parse::<f64>(),
-            z_str.parse::<f64>(),
-        ) {
+        if let (Ok(id), Ok(x), Ok(y), Ok(z)) = (id_str.parse::<u32>(), x_str.parse::<f64>(), y_str.parse::<f64>(), z_str.parse::<f64>()) {
             return Ok((id, [x, y, z]));
         }
     }
     // Fallback whitespace tokenization for short lines.
     let parts: Vec<&str> = s.split_whitespace().collect();
     if parts.len() >= 5
-        && let (Ok(id), Ok(x), Ok(y), Ok(z)) = (
-            parts[1].parse::<u32>(),
-            parts[2].parse::<f64>(),
-            parts[3].parse::<f64>(),
-            parts[4].parse::<f64>(),
-        )
+        && let (Ok(id), Ok(x), Ok(y), Ok(z)) = (parts[1].parse::<u32>(), parts[2].parse::<f64>(), parts[3].parse::<f64>(), parts[4].parse::<f64>())
     {
         return Ok((id, [x, y, z]));
     }
-    Err(SolverError::ResultParse {
-        file: file_name.to_string(),
-        line: line_no,
-        message: format!("malformed 2C ASCII node line: '{s}'"),
-    })
+    Err(SolverError::ResultParse { file: file_name.to_string(), line: line_no, message: format!("malformed 2C ASCII node line: '{s}'") })
 }
 
-fn skip_element_block<R: BufRead>(
-    reader: &mut R,
-    file_name: &str,
-    line_no: &mut usize,
-    count: usize,
-    fmt_flag: u8,
-) -> Result<(), SolverError> {
+fn skip_element_block<R: BufRead>(reader: &mut R, file_name: &str, line_no: &mut usize, count: usize, fmt_flag: u8) -> Result<(), SolverError> {
     if fmt_flag == 1 {
         let mut buf = Vec::new();
         loop {
@@ -307,18 +275,18 @@ fn skip_element_block<R: BufRead>(
 
 fn frd_elem_node_count(frd_type: i32) -> usize {
     match frd_type {
-        1 => 8,   // he8
-        2 => 6,   // pe6
-        3 => 4,   // te4
-        4 => 20,  // he20
-        5 => 15,  // pe15
-        6 => 10,  // te10
-        7 => 3,   // tr3
-        8 => 6,   // tr6
-        9 => 4,   // qu4
-        10 => 8,  // qu8
-        11 => 2,  // be2
-        12 => 3,  // be3
+        1 => 8,  // he8
+        2 => 6,  // pe6
+        3 => 4,  // te4
+        4 => 20, // he20
+        5 => 15, // pe15
+        6 => 10, // te10
+        7 => 3,  // tr3
+        8 => 6,  // tr6
+        9 => 4,  // qu4
+        10 => 8, // qu8
+        11 => 2, // be2
+        12 => 3, // be3
         _ => 0,
     }
 }
@@ -385,13 +353,7 @@ fn parse_result_block<R: BufRead>(
             values.insert(nid, row);
             break;
         } else if s.starts_with(" -3") {
-            return Ok(FrdResultBlock {
-                name,
-                time,
-                format_flag: fmt_flag,
-                components,
-                values,
-            });
+            return Ok(FrdResultBlock { name, time, format_flag: fmt_flag, components, values });
         }
     }
 
@@ -469,29 +431,14 @@ fn parse_result_block<R: BufRead>(
         }
     }
 
-    Ok(FrdResultBlock {
-        name,
-        time,
-        format_flag: fmt_flag,
-        components,
-        values,
-    })
+    Ok(FrdResultBlock { name, time, format_flag: fmt_flag, components, values })
 }
 
 /// Parse an ASCII `-1` result line with fixed-width 10-char node ID (cols 4..13) and
 /// fixed-width 12-char floating-point components starting at column 14 (index 13).
-fn parse_ascii_result_line(
-    s: &str,
-    expected_comps: usize,
-    file_name: &str,
-    line_no: usize,
-) -> Result<(u32, Vec<f64>), SolverError> {
+fn parse_ascii_result_line(s: &str, expected_comps: usize, file_name: &str, line_no: usize) -> Result<(u32, Vec<f64>), SolverError> {
     if s.len() < 13 {
-        return Err(SolverError::ResultParse {
-            file: file_name.to_string(),
-            line: line_no,
-            message: format!("truncated -1 result record: '{s}'"),
-        });
+        return Err(SolverError::ResultParse { file: file_name.to_string(), line: line_no, message: format!("truncated -1 result record: '{s}'") });
     }
     let nid = s[3..13].trim().parse::<u32>().map_err(|e| SolverError::ResultParse {
         file: file_name.to_string(),
@@ -535,12 +482,7 @@ pub fn frd_to_field_dataset(frd: &FrdData) -> FieldDataset {
         node_ids = first_block.values.keys().copied().collect();
     }
 
-    let mut ds = FieldDataset {
-        solver: "CalculiX".to_string(),
-        time: frd.time,
-        node_ids: node_ids.clone(),
-        ..FieldDataset::default()
-    };
+    let mut ds = FieldDataset { solver: "CalculiX".to_string(), time: frd.time, node_ids: node_ids.clone(), ..FieldDataset::default() };
 
     // Process blocks in file order so the latest increment/step wins for each field name.
     for block in &frd.nodal_blocks {
@@ -557,10 +499,7 @@ pub fn frd_to_field_dataset(frd: &FrdData) -> FieldDataset {
                     ]
                 })
                 .collect();
-            let mag: Vec<f64> = vecs
-                .iter()
-                .map(|u| (u[0] * u[0] + u[1] * u[1] + u[2] * u[2]).sqrt())
-                .collect();
+            let mag: Vec<f64> = vecs.iter().map(|u| (u[0] * u[0] + u[1] * u[1] + u[2] * u[2]).sqrt()).collect();
             ds.nodal_vectors.insert("U".to_string(), vecs);
             ds.nodal_scalars.insert("U_mag".to_string(), mag);
         } else if upper == "STRESS" {
@@ -608,16 +547,10 @@ pub fn frd_to_field_dataset(frd: &FrdData) -> FieldDataset {
                 .collect();
             ds.nodal_tensors.insert("E".to_string(), tensors);
         } else if upper == "NDTEMP" {
-            let temps: Vec<f64> = node_ids
-                .iter()
-                .map(|id| block.values.get(id).and_then(|r| r.first()).copied().unwrap_or(0.0))
-                .collect();
+            let temps: Vec<f64> = node_ids.iter().map(|id| block.values.get(id).and_then(|r| r.first()).copied().unwrap_or(0.0)).collect();
             ds.nodal_scalars.insert("NT".to_string(), temps);
         } else if upper == "PE" || upper == "PEEQ" {
-            let peeq: Vec<f64> = node_ids
-                .iter()
-                .map(|id| block.values.get(id).and_then(|r| r.first()).copied().unwrap_or(0.0))
-                .collect();
+            let peeq: Vec<f64> = node_ids.iter().map(|id| block.values.get(id).and_then(|r| r.first()).copied().unwrap_or(0.0)).collect();
             ds.nodal_scalars.insert("PEEQ".to_string(), peeq);
         } else if upper == "FLUX" {
             let flux: Vec<[f64; 3]> = node_ids
